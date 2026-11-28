@@ -37,6 +37,7 @@ void runAllRazerBlackSharkV2ProPSTests();
 void runAllMchoseTests();
 void runAllMdrpGM01ProTests();
 void runAllFifineTests();
+void runAllPlantronicsTests();
 }
 
 int main()
@@ -91,6 +92,7 @@ int main()
         headsetcontrol::testing::runAllMchoseTests();
         headsetcontrol::testing::runAllMdrpGM01ProTests();
         headsetcontrol::testing::runAllFifineTests();
+        headsetcontrol::testing::runAllPlantronicsTests();
 
         std::cout << "\n====================================================================" << std::endl;
         std::cout << "                    All tests passed successfully!                  " << std::endl;

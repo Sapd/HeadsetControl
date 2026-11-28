@@ -25,6 +25,7 @@ set(TEST_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/test_mchose.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/test_moondrop_gm01_pro.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/test_fifine.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_plantronics.cpp
 )
 
 # Export to parent scope

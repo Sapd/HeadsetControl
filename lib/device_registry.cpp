@@ -33,6 +33,7 @@
 #include "devices/steelseries_arctis_nova_5.hpp"
 #include "devices/steelseries_arctis_nova_7.hpp"
 #include "devices/steelseries_arctis_nova_7p.hpp"
+#include "devices/steelseries_arctis_nova_pro_omni.hpp"
 #include "devices/steelseries_arctis_nova_pro_wireless.hpp"
 #include "devices/steelseries_arctis_pro_wireless.hpp"
 
@@ -58,6 +59,7 @@
 
 // Plantronics / Poly devices
 #include "devices/plantronics_bt600.hpp"
+#include "devices/plantronics_bt700.hpp"
 
 // Sennheiser / EPOS devices
 #include "devices/epos_h3pro_hybrid.hpp"
@@ -163,6 +165,7 @@ void DeviceRegistry::initialize()
         registerDevice(std::make_unique<SteelSeriesArctisNova7P>());
         registerDevice(std::make_unique<SteelSeriesArctis7Plus>());
         registerDevice(std::make_unique<SteelSeriesArctisNovaProWireless>());
+        registerDevice(std::make_unique<SteelSeriesArctisNovaProOmni>());
         registerDevice(std::make_unique<SteelSeriesArctisNova3PWireless>());
         registerDevice(std::make_unique<SteelSeriesArctisGamebuds>());
 
@@ -188,6 +191,7 @@ void DeviceRegistry::initialize()
 
         // Plantronics / Poly devices
         registerDevice(std::make_unique<PlantronicsBT600>());
+        registerDevice(std::make_unique<PlantronicsBT700>());
 
         // Sennheiser / EPOS devices
         registerDevice(std::make_unique<SennheiserGSP370>());
