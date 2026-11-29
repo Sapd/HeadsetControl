@@ -78,13 +78,9 @@ public:
 
     Result<BatteryResult> getBattery(hid_device* device_handle) override
     {
-        auto link_result = checkLink(device_handle);
-        if (link_result.hasError()) {
-            return link_result.error();
-        }
 
-        if (!link_result.value()) {
-            return DeviceError::deviceOffline("Headset is not connected to the dongle");
+        if (auto verify_link = verifyLink(device_handle); verify_link.hasError()) {
+            return verify_link.error();
         }
 
         Result<void> send_msg_result = sendMessage(device_handle, CMD_BATTERY);
@@ -111,9 +107,9 @@ public:
         return BatteryResult {
             .level_percent = battery_level,
             .status        = BATTERY_AVAILABLE,
-            .raw_data      = std::vector<uint8_t> { battery_response.begin(), battery_response.end() }
+            .raw_data      = std::vector<uint8_t> { battery_response.begin(), battery_response.end() },
         };
-    };
+    }
 
 private:
     using clock                 = std::chrono::steady_clock;
@@ -206,6 +202,7 @@ private:
         }
     }
 
+    // Request link check
     Result<bool> checkLink(hid_device* device_handle)
     {
 
@@ -224,6 +221,21 @@ private:
         const auto& link_response = response.value();
 
         return static_cast<bool>(link_response.at(OFFSET_LINK_STATUS));
+    }
+
+    // Verify headset connection to dongle
+    Result<void> verifyLink(hid_device* device_handle)
+    {
+        auto link_result = checkLink(device_handle);
+        if (link_result.hasError()) {
+            return link_result.error();
+        }
+
+        if (!link_result.value()) {
+            return DeviceError::deviceOffline("Headset is not connected to the dongle");
+        }
+
+        return {};
     }
 
     static constexpr int expectedWriteDataSize(uint8_t cmd) noexcept
