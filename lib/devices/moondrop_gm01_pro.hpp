@@ -4,7 +4,6 @@
 #include "hid_device.hpp"
 #include "hidapi.h"
 #include "result_types.hpp"
-#include <cstdint>
 #include <thread>
 
 using namespace std::string_view_literals;
@@ -26,10 +25,11 @@ public:
     static constexpr unsigned int MSG_SIZE = 64;
     using Message                          = std::vector<uint8_t>;
 
-    static constexpr unsigned int OFFSET_REPORT_ID = 0;
-    static constexpr unsigned int OFFSET_MSG_TYPE  = 1;
-    static constexpr unsigned int OFFSET_CMD       = 2;
-    static constexpr unsigned int OFFSET_DATA_LEN  = 3;
+    static constexpr unsigned int OFFSET_REPORT_ID  = 0;
+    static constexpr unsigned int OFFSET_MSG_TYPE   = 1;
+    static constexpr unsigned int OFFSET_CMD        = 2;
+    static constexpr unsigned int OFFSET_DATA_LEN   = 3;
+    static constexpr unsigned int OFFSET_DATA_START = 4;
 
     static constexpr unsigned int OFFSET_LINK_STATUS   = 4;
     static constexpr unsigned int OFFSET_BATTERY_LEVEL = 9;
@@ -79,17 +79,7 @@ public:
     Result<BatteryResult> getBattery(hid_device* device_handle) override
     {
 
-        if (auto verify_link = verifyLink(device_handle); verify_link.hasError()) {
-            return verify_link.error();
-        }
-
-        Result<void> send_msg_result = sendMessage(device_handle, CMD_BATTERY);
-
-        if (send_msg_result.hasError()) {
-            return send_msg_result.error();
-        }
-
-        auto response = receiveMessage(device_handle, CMD_BATTERY);
+        auto response = getSetting(device_handle, CMD_BATTERY);
 
         if (!response) {
             return response.error();
@@ -233,6 +223,53 @@ private:
 
         if (!link_result.value()) {
             return DeviceError::deviceOffline("Headset is not connected to the dongle");
+        }
+
+        return {};
+    }
+
+    Result<Message> getSetting(hid_device* device_handle, uint8_t cmd)
+    {
+
+        if (auto verify_link = verifyLink(device_handle); verify_link.hasError()) {
+            return verify_link.error();
+        }
+
+        auto send_msg_result = sendMessage(device_handle, cmd);
+
+        if (send_msg_result.hasError()) {
+            return send_msg_result.error();
+        }
+
+        auto response = receiveMessage(device_handle, cmd);
+
+        if (!response) {
+            return response.error();
+        }
+
+        return response;
+    }
+
+    Result<void> setSetting(hid_device* device_handle, uint8_t cmd, std::span<const uint8_t> data)
+    {
+        if (auto verify_link = verifyLink(device_handle); verify_link.hasError()) {
+            return verify_link.error();
+        }
+
+        if (auto send_msg_result = sendMessage(device_handle, cmd, data, MSG_TYPE_WRITE); send_msg_result.hasError()) {
+            return send_msg_result.error();
+        }
+
+        // Verify if write is successful
+        auto response = getSetting(device_handle, cmd);
+        if (!response) {
+            return response.error();
+        }
+
+        std::span<const uint8_t> response_data = std::span(response.value()).subspan(OFFSET_DATA_START, expectedReadDataSize(cmd));
+        if (!std::ranges::equal(response_data, data)) {
+            std::string error_msg = std::format("Command {:02X} write failed", cmd);
+            return DeviceError::protocolError(error_msg);
         }
 
         return {};
