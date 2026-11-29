@@ -42,7 +42,37 @@ public:
     static constexpr uint8_t CMD_BATTERY = 0x27;
     static constexpr uint8_t CMD_LED     = 0x28;
 
+    // For settings that have an ON or OFF state
+    static constexpr uint8_t SETTING_STATE_ON  = 0x01;
+    static constexpr uint8_t SETTING_STATE_OFF = 0x00;
+
     static constexpr uint8_t BATTERY_MAX_LEVEL = 100;
+
+    static constexpr int expectedWriteDataSize(uint8_t cmd) noexcept
+    {
+        switch (cmd) {
+        case CMD_LED:
+            return 1;
+        default:
+            // Command not writable or unknown command
+            return -1;
+        }
+    }
+
+    static constexpr int expectedReadDataSize(uint8_t cmd) noexcept
+    {
+        switch (cmd) {
+        case CMD_LINK:
+            return 1;
+        case CMD_BATTERY:
+            return 6;
+        case CMD_LED:
+            return 1;
+        default:
+            // Unknown command
+            return -1;
+        }
+    }
 
     uint16_t getVendorId() const override
     {
@@ -62,7 +92,7 @@ public:
     int getCapabilities() const override
     {
         // Return bitmask of supported capabilities
-        return B(CAP_BATTERY_STATUS);
+        return B(CAP_BATTERY_STATUS) | B(CAP_LIGHTS);
     }
 
     constexpr uint8_t getSupportedPlatforms() const override
@@ -98,6 +128,21 @@ public:
             .level_percent = battery_level,
             .status        = BATTERY_AVAILABLE,
             .raw_data      = std::vector<uint8_t> { battery_response.begin(), battery_response.end() },
+        };
+    }
+
+    Result<LightsResult> setLights(hid_device* device_handle, bool state) override
+    {
+        Message lights_data  = { (state ? SETTING_STATE_ON : SETTING_STATE_OFF) };
+        auto send_msg_result = setSetting(device_handle, CMD_LED, lights_data);
+
+        if (send_msg_result.hasError()) {
+            return send_msg_result.error();
+        }
+
+        return LightsResult {
+            .enabled = state,
+            .mode    = state ? "on" : "off",
         };
     }
 
@@ -273,32 +318,6 @@ private:
         }
 
         return {};
-    }
-
-    static constexpr int expectedWriteDataSize(uint8_t cmd) noexcept
-    {
-        switch (cmd) {
-        case CMD_LED:
-            return 1;
-        default:
-            // Command not writable or unknown command
-            return -1;
-        }
-    }
-
-    static constexpr int expectedReadDataSize(uint8_t cmd) noexcept
-    {
-        switch (cmd) {
-        case CMD_LINK:
-            return 1;
-        case CMD_BATTERY:
-            return 6;
-        case CMD_LED:
-            return 1;
-        default:
-            // Unknown command
-            return -1;
-        }
     }
 };
 } // namespace headsetcontrol
