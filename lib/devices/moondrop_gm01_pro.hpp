@@ -124,7 +124,7 @@ private:
     {
 
         // Check if trying to send payload on MSG_TYPE_READ
-        if (data.size() > 0 && msg_type == MSG_TYPE_READ) {
+        if (!data.empty() && msg_type == MSG_TYPE_READ) {
             std::string error_msg = std::format("Command {:02X} does not accept data on message type MSG_TYPE_READ", cmd);
             return DeviceError::invalidParameter(error_msg);
         }
