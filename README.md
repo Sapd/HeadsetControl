@@ -23,14 +23,12 @@ The quickest way to install is through your platform's package manager. Prefer a
 ### Linux
 
 **Ubuntu / Debian** — [PPA](https://launchpad.net/~sapd/+archive/ubuntu/headsetcontrol)
-
 ```bash
 sudo add-apt-repository ppa:sapd/headsetcontrol
 sudo apt update && sudo apt install headsetcontrol
 ```
 
 **Fedora** — [COPR](https://copr.fedorainfracloud.org/coprs/thesapd/headsetcontrol/)
-
 ```bash
 sudo dnf copr enable thesapd/headsetcontrol
 sudo dnf install headsetcontrol
@@ -39,7 +37,6 @@ sudo dnf install headsetcontrol
 **RHEL / CentOS Stream / Rocky / AlmaLinux 10** — [COPR](https://copr.fedorainfracloud.org/coprs/thesapd/headsetcontrol/)
 
 `hidapi` ships in EPEL on the RHEL family, so enable that first:
-
 ```bash
 sudo dnf install epel-release
 sudo dnf copr enable thesapd/headsetcontrol
@@ -47,30 +44,25 @@ sudo dnf install headsetcontrol
 ```
 
 **Arch Linux** — available in the [AUR](https://aur.archlinux.org/packages?K=headsetcontrol)
-
 ```bash
 yay -S headsetcontrol   # or the -git variant for the latest master
 ```
 
 **NixOS**
-
 ```nix
 # configuration.nix
 environment.systemPackages = [ pkgs.headsetcontrol ];
 services.udev.packages = [ pkgs.headsetcontrol ];  # for udev rules
 ```
-
 Or run without installing: `nix run nixpkgs#headsetcontrol`
 
 **Gentoo** — [nitratesky](https://github.com/VTimofeenko/nitratesky) overlay
-
 ```bash
 eselect repository enable nitratesky
 emerge -a app-misc/headsetcontrol
 ```
 
 **FreeBSD**
-
 ```bash
 pkg install headsetcontrol
 ```
@@ -78,7 +70,6 @@ pkg install headsetcontrol
 ### macOS
 
 **Homebrew**
-
 ```bash
 brew install sapd/headsetcontrol/headsetcontrol
 ```
@@ -103,25 +94,21 @@ Download the installer or the portable `.exe` from the [Releases](https://github
 #### Install dependencies
 
 **Debian / Ubuntu**
-
 ```bash
 apt-get install build-essential git cmake libhidapi-dev
 ```
 
 **Fedora**
-
 ```bash
 dnf install cmake hidapi-devel g++
 ```
 
 **Arch Linux**
-
 ```bash
 pacman -S git cmake hidapi
 ```
 
 **RHEL / CentOS / Rocky / AlmaLinux**
-
 ```bash
 dnf install epel-release
 dnf groupinstall "Development Tools"
@@ -129,24 +116,20 @@ dnf install git cmake hidapi-devel
 ```
 
 **openSUSE**
-
 ```bash
 zypper in -t pattern devel_basis
 zypper in cmake libhidapi-devel
 ```
 
 **FreeBSD**
-
 ```bash
 pkg install hidapi cmake
 ```
 
 **macOS**
-
 ```bash
 brew install hidapi cmake
 ```
-
 Xcode (from the App Store) is required for the compilers.
 
 **Windows** — for compilation using MSYS2/MinGW, see the [Development Guide](docs/DEVELOPMENT.md#windows-specific-notes).
@@ -162,7 +145,6 @@ sudo make install
 ```
 
 On **Linux**, `make install` also installs udev rules for non-root access. Reload them with:
-
 ```bash
 sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
@@ -325,7 +307,6 @@ See [docs/LIBRARY_USAGE.md](docs/LIBRARY_USAGE.md) for complete documentation.
 ### Test Device
 
 For development without hardware:
-
 ```bash
 headsetcontrol --test-device -b
 ```
@@ -333,7 +314,6 @@ headsetcontrol --test-device -b
 ## GUI Applications
 
 ### Linux
-
 - [gnome-shell-extension-HeadsetControl](https://github.com/ChrisLauinger77/gnome-shell-extension-HeadsetControl/) - GNOME shell extension (GNOME 42+)
 - [headset-charge-indicator](https://github.com/centic9/headset-charge-indicator/) - System tray with controls (Python)
 - [headset-battery-indicator](https://github.com/ruflas/headset-battery-indicator) - Tray icon with ChatMix, Sidetone controls (Python/Qt)
@@ -341,11 +321,9 @@ headsetcontrol --test-device -b
 - [HeadsetControl-GUI](https://github.com/paradox-ng/HeadsetControl-GUI) - System tray and window with controls; x86-64 and ARM64 builds (Python/Qt6)
 
 ### macOS
-
 - [HeadsetControl-MacOSTray](https://github.com/ChrisLauinger77/HeadsetControl-MacOSTray) - Menu bar app (macOS 14+)
 
 ### Windows
-
 - [QontrolPanel](https://github.com/Odizinne/QontrolPanel) - Quick access / settings panel (Qt C++/QML, also works on Linux) - ARCHIVED
 - [QontrolPanel](https://github.com/ChrisLauinger77/QontrolPanel) - Quick access / settings panel (Qt C++/QML, also works on Linux) - FORK from Odizinne
 - [HeadsetControl-GUI](https://github.com/LeoKlaus/HeadsetControl-GUI) - Simple GUI (Qt C++)
