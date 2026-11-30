@@ -64,7 +64,7 @@ public:
              * link_reply cannot be used as dummy filler reply
              * because it is called before almost every request
              */
-            if (data[1] == 0x80) {
+            if (data[1] == 0x28) {
                 pending.push_back(resizeReplyToMsgSize(battery_reply));
             } else {
                 pending.push_back(resizeReplyToMsgSize(led_reply));
