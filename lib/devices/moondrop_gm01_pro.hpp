@@ -4,6 +4,7 @@
 #include "hid_device.hpp"
 #include "hidapi.h"
 #include "result_types.hpp"
+#include <cstdint>
 #include <thread>
 
 using namespace std::string_view_literals;
@@ -33,6 +34,9 @@ public:
 
     static constexpr unsigned int OFFSET_LINK_STATUS   = 4;
     static constexpr unsigned int OFFSET_BATTERY_LEVEL = 9;
+    static constexpr unsigned int OFFSET_PROMPT_STATUS = 4;
+    static constexpr unsigned int OFFSET_PROMPT_VOLUME = 5;
+    static constexpr unsigned int OFFSET_PROMPT_VOICE  = 6;
 
     static constexpr uint8_t REPORT_ID      = 0x4B;
     static constexpr uint8_t MSG_TYPE_READ  = 0x80;
@@ -41,6 +45,7 @@ public:
     static constexpr uint8_t CMD_LINK    = 0x31;
     static constexpr uint8_t CMD_BATTERY = 0x27;
     static constexpr uint8_t CMD_LED     = 0x28;
+    static constexpr uint8_t CMD_PROMPT  = 0x2b;
 
     // For settings that have an ON or OFF state
     static constexpr uint8_t SETTING_STATE_ON  = 0x01;
@@ -53,6 +58,8 @@ public:
         switch (cmd) {
         case CMD_LED:
             return 1;
+        case CMD_PROMPT:
+            return 3;
         default:
             // Command not writable or unknown command
             return -1;
@@ -68,6 +75,8 @@ public:
             return 6;
         case CMD_LED:
             return 1;
+        case CMD_PROMPT:
+            return 3;
         default:
             // Unknown command
             return -1;
@@ -92,7 +101,7 @@ public:
     int getCapabilities() const override
     {
         // Return bitmask of supported capabilities
-        return B(CAP_BATTERY_STATUS) | B(CAP_LIGHTS);
+        return B(CAP_BATTERY_STATUS) | B(CAP_LIGHTS) | B(CAP_VOICE_PROMPTS);
     }
 
     constexpr uint8_t getSupportedPlatforms() const override
@@ -144,6 +153,27 @@ public:
             .enabled = state,
             .mode    = state ? "on" : "off",
         };
+    }
+
+    Result<VoicePromptsResult> setVoicePrompts(hid_device* device_handle, bool state) override
+    {
+        // Get current values for voice prompt volume and voice
+        auto get_init_response = getSetting(device_handle, CMD_PROMPT);
+        if (!get_init_response) {
+            return get_init_response.error();
+        }
+
+        const uint8_t init_volume = get_init_response.value().at(OFFSET_PROMPT_VOLUME);
+        const uint8_t init_voice  = get_init_response.value().at(OFFSET_PROMPT_VOICE);
+
+        Message prompt_data = { (state ? SETTING_STATE_ON : SETTING_STATE_OFF), init_volume, init_voice };
+
+        auto send_msg_result = setSetting(device_handle, CMD_PROMPT, prompt_data);
+        if (send_msg_result.hasError()) {
+            return send_msg_result.error();
+        }
+
+        return VoicePromptsResult { .enabled = state };
     }
 
 private:
@@ -273,6 +303,12 @@ private:
         return {};
     }
 
+    static std::span<const uint8_t> getMessageData(uint8_t cmd, std::span<const uint8_t> msg, uint8_t mode = MSG_TYPE_READ)
+    {
+        auto data_size = mode == MSG_TYPE_READ ? expectedReadDataSize(cmd) : expectedWriteDataSize(cmd);
+        return msg.subspan(OFFSET_DATA_START, data_size);
+    }
+
     Result<Message> getSetting(hid_device* device_handle, uint8_t cmd)
     {
 
@@ -311,7 +347,7 @@ private:
             return response.error();
         }
 
-        std::span<const uint8_t> response_data = std::span(response.value()).subspan(OFFSET_DATA_START, expectedReadDataSize(cmd));
+        std::span<const uint8_t> response_data = getMessageData(cmd, response.value());
         if (!std::ranges::equal(response_data, data)) {
             std::string error_msg = std::format("Command {:02X} write failed", cmd);
             return DeviceError::protocolError(error_msg);
