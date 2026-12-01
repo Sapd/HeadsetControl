@@ -64,7 +64,7 @@ public:
              * link_reply cannot be used as dummy filler reply
              * because it is called before almost every request
              */
-            if (data[1] == 0x28) {
+            if (data.size() > 2 && data[2] == MoondropGM01Pro::CMD_LED) {
                 pending.push_back(resizeReplyToMsgSize(battery_reply));
             } else {
                 pending.push_back(resizeReplyToMsgSize(led_reply));
@@ -233,12 +233,12 @@ void testMdrpGM01ProBattery()
     MDRP_GM01_PRO_ASSERT(link_request[0] == 0x4B && link_request[1] == 0x80 && link_request[2] == 0x31 && link_request[3] == 0x00,
         "(battery) request 0 is 4B 80 31 00 (LINK CHECK)...");
     const Message& battery_request = hid.writes[1];
-    MDRP_GM01_PRO_ASSERT(battery_request.size() == MoondropGM01Pro::MSG_SIZE, "64-byte battery status request");
+    MDRP_GM01_PRO_ASSERT(battery_request.size() == MoondropGM01Pro::MSG_SIZE, "(battery) 64-byte battery status request");
     MDRP_GM01_PRO_ASSERT(battery_request[0] == 0x4B && battery_request[1] == 0x80 && battery_request[2] == 0x27 && battery_request[3] == 0x00,
         "(battery) request 1 is 4B 80 27 00 (BATTERY STATUS CHECK)...");
 }
 
-void testaMdrpGM01ProLightsOff()
+void testMdrpGM01ProLightsOff()
 {
     MdrpGM01ProMockHID hid;
     TestableMdrpGM01Pro device(hid);
@@ -258,16 +258,15 @@ void testaMdrpGM01ProLightsOff()
         "(lights) request 1 is 4B 01 28 01 00 (LED WRITE)...");
     const Message& link_request_2 = hid.writes[2];
     MDRP_GM01_PRO_ASSERT(link_request_2[0] == 0x4B && link_request_2[1] == 0x80 && link_request_2[2] == 0x31 && link_request_2[3] == 0x00,
-        "(lights) request 3 is 4B 80 31 00 (LINK CHECK)...");
+        "(lights) request 2 is 4B 80 31 00 (LINK CHECK)...");
     const Message& led_read = hid.writes[3];
     MDRP_GM01_PRO_ASSERT(led_read[0] == 0x4B && led_read[1] == 0x80 && led_read[2] == 0x28 && led_read[3] == 0x00,
-        "(lights) request 4 is 4B 80 28 00 (LED READ)...");
+        "(lights) request 3 is 4B 80 28 00 (LED READ)...");
 }
 
 void testMdrpGM01ProPromptOff()
 {
     MdrpGM01ProMockHID hid;
-    hid.prompt_reply[4] = 0x00;
     TestableMdrpGM01Pro device(hid);
 
     auto prompt = device.setVoicePrompts(MDRP_GM01_PRO_TEST_HANDLE, false);
@@ -275,26 +274,26 @@ void testMdrpGM01ProPromptOff()
     MDRP_GM01_PRO_ASSERT(prompt->enabled == false, "(prompt) enabled is false");
 
     MDRP_GM01_PRO_ASSERT(hid.writes.size() == 6,
-        "(prompt) four requests ( CMD_LINK <MSG_READ>, CMD_PROMPT <MSG_READ>, CMD_LINK <MSG_READ>, CMD_PROMPT <MSG_WRITE>, CMD_LINK <MSG_READ>, and CMD_PROMPT <MSG_READ> )");
+        "(prompt) six requests ( CMD_LINK <MSG_READ>, CMD_PROMPT <MSG_READ>, CMD_LINK <MSG_READ>, CMD_PROMPT <MSG_WRITE>, CMD_LINK <MSG_READ>, and CMD_PROMPT <MSG_READ> )");
 
     const Message& link_request_1 = hid.writes[0];
     MDRP_GM01_PRO_ASSERT(link_request_1[0] == 0x4B && link_request_1[1] == 0x80 && link_request_1[2] == 0x31 && link_request_1[3] == 0x00,
-        "(prompt) request 3 is 4B 80 31 00 (LINK CHECK)...");
+        "(prompt) request 0 is 4B 80 31 00 (LINK CHECK)...");
     const Message& prompt_read_1 = hid.writes[1];
     MDRP_GM01_PRO_ASSERT(prompt_read_1[0] == 0x4B && prompt_read_1[1] == 0x80 && prompt_read_1[2] == 0x2b && prompt_read_1[3] == 0x00,
-        "(prompt) request 4 is 4B 80 2b 00 (PROMPT READ)...");
+        "(prompt) request 1 is 4B 80 2b 00 (PROMPT READ)...");
     const Message& link_request_2 = hid.writes[2];
     MDRP_GM01_PRO_ASSERT(link_request_2[0] == 0x4B && link_request_2[1] == 0x80 && link_request_2[2] == 0x31 && link_request_2[3] == 0x00,
-        "(prompt) request 0 is 4B 80 31 00 (LINK CHECK)...");
+        "(prompt) request 2 is 4B 80 31 00 (LINK CHECK)...");
     const Message& prompt_write = hid.writes[3];
     MDRP_GM01_PRO_ASSERT(prompt_write[0] == 0x4B && prompt_write[1] == 0x01 && prompt_write[2] == 0x2b && prompt_write[3] == 0x03 && prompt_write[4] == 0x00 && prompt_write[5] == 0x64 && prompt_write[6] == 0x00,
-        "(prompt) request 1 is 4B 01 2b 03 00 00 00 (PROMPT WRITE)...");
+        "(prompt) request 3 is 4B 01 2b 03 00 64 00 (PROMPT WRITE)...");
     const Message& link_request_3 = hid.writes[4];
     MDRP_GM01_PRO_ASSERT(link_request_3[0] == 0x4B && link_request_3[1] == 0x80 && link_request_3[2] == 0x31 && link_request_3[3] == 0x00,
-        "(prompt) request 3 is 4B 80 31 00 (LINK CHECK)...");
+        "(prompt) request 4 is 4B 80 31 00 (LINK CHECK)...");
     const Message& prompt_read_2 = hid.writes[5];
     MDRP_GM01_PRO_ASSERT(prompt_read_2[0] == 0x4B && prompt_read_2[1] == 0x80 && prompt_read_2[2] == 0x2b && prompt_read_2[3] == 0x00,
-        "(prompt) request 4 is 4B 80 2b 00 (PROMPT read_2)...");
+        "(prompt) request 5 is 4B 80 2b 00 (PROMPT READ)...");
 }
 
 void testMdrpGM01ProHeadsetOff()
@@ -320,7 +319,7 @@ void testMdrpGM01ProNoAnswer()
     MDRP_GM01_PRO_ASSERT(battery_response.hasError(), "(battery no answer) silence is an error");
     MDRP_GM01_PRO_ASSERT(battery_response.error().code == DeviceError::Code::Timeout, "(battery no answer) is a timeout error");
 
-    // No asnswer test for a setter
+    // No answer test for a setter
     auto led_response = device.setLights(MDRP_GM01_PRO_TEST_HANDLE, false);
     MDRP_GM01_PRO_ASSERT(led_response.hasError(), "(led no answer) silence is an error");
     MDRP_GM01_PRO_ASSERT(led_response.error().code == DeviceError::Code::Timeout, "(led no answer) is a timeout error");
@@ -446,7 +445,7 @@ void runAllMdrpGM01ProTests()
     std::cout << "\n=== Moondrop GM01 Pro Tests ===" << std::endl;
     testMdrpGM01ProRegistered();
     testMdrpGM01ProBattery();
-    testaMdrpGM01ProLightsOff();
+    testMdrpGM01ProLightsOff();
     testMdrpGM01ProHeadsetOff();
     testMdrpGM01ProPromptOff();
     testMdrpGM01ProNoAnswer();
