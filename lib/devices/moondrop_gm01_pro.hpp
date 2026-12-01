@@ -26,13 +26,17 @@ public:
     static constexpr unsigned int MSG_SIZE = 64;
     using Message                          = std::vector<uint8_t>;
 
-    static constexpr unsigned int OFFSET_REPORT_ID = 0;
-    static constexpr unsigned int OFFSET_MSG_TYPE  = 1;
-    static constexpr unsigned int OFFSET_CMD       = 2;
-    static constexpr unsigned int OFFSET_DATA_LEN  = 3;
+    static constexpr unsigned int OFFSET_REPORT_ID  = 0;
+    static constexpr unsigned int OFFSET_MSG_TYPE   = 1;
+    static constexpr unsigned int OFFSET_CMD        = 2;
+    static constexpr unsigned int OFFSET_DATA_LEN   = 3;
+    static constexpr unsigned int OFFSET_DATA_START = 4;
 
     static constexpr unsigned int OFFSET_LINK_STATUS   = 4;
     static constexpr unsigned int OFFSET_BATTERY_LEVEL = 9;
+    static constexpr unsigned int OFFSET_PROMPT_STATUS = 4;
+    static constexpr unsigned int OFFSET_PROMPT_VOLUME = 5;
+    static constexpr unsigned int OFFSET_PROMPT_VOICE  = 6;
 
     static constexpr uint8_t REPORT_ID      = 0x4B;
     static constexpr uint8_t MSG_TYPE_READ  = 0x80;
@@ -41,8 +45,43 @@ public:
     static constexpr uint8_t CMD_LINK    = 0x31;
     static constexpr uint8_t CMD_BATTERY = 0x27;
     static constexpr uint8_t CMD_LED     = 0x28;
+    static constexpr uint8_t CMD_PROMPT  = 0x2b;
+
+    // For settings that have an ON or OFF state
+    static constexpr uint8_t SETTING_STATE_ON  = 0x01;
+    static constexpr uint8_t SETTING_STATE_OFF = 0x00;
 
     static constexpr uint8_t BATTERY_MAX_LEVEL = 100;
+
+    static constexpr int expectedWriteDataSize(uint8_t cmd) noexcept
+    {
+        switch (cmd) {
+        case CMD_LED:
+            return 1;
+        case CMD_PROMPT:
+            return 3;
+        default:
+            // Command not writable or unknown command
+            return -1;
+        }
+    }
+
+    static constexpr int expectedReadDataSize(uint8_t cmd) noexcept
+    {
+        switch (cmd) {
+        case CMD_LINK:
+            return 1;
+        case CMD_BATTERY:
+            return 6;
+        case CMD_LED:
+            return 1;
+        case CMD_PROMPT:
+            return 3;
+        default:
+            // Unknown command
+            return -1;
+        }
+    }
 
     uint16_t getVendorId() const override
     {
@@ -62,7 +101,7 @@ public:
     int getCapabilities() const override
     {
         // Return bitmask of supported capabilities
-        return B(CAP_BATTERY_STATUS);
+        return B(CAP_BATTERY_STATUS) | B(CAP_LIGHTS) | B(CAP_VOICE_PROMPTS);
     }
 
     constexpr uint8_t getSupportedPlatforms() const override
@@ -78,22 +117,8 @@ public:
 
     Result<BatteryResult> getBattery(hid_device* device_handle) override
     {
-        auto link_result = checkLink(device_handle);
-        if (link_result.hasError()) {
-            return link_result.error();
-        }
 
-        if (!link_result.value()) {
-            return DeviceError::deviceOffline("Headset is not connected to the dongle");
-        }
-
-        Result<void> send_msg_result = sendMessage(device_handle, CMD_BATTERY);
-
-        if (send_msg_result.hasError()) {
-            return send_msg_result.error();
-        }
-
-        auto response = receiveMessage(device_handle, CMD_BATTERY);
+        auto response = getSetting(device_handle, CMD_BATTERY);
 
         if (!response) {
             return response.error();
@@ -111,9 +136,45 @@ public:
         return BatteryResult {
             .level_percent = battery_level,
             .status        = BATTERY_AVAILABLE,
-            .raw_data      = std::vector<uint8_t> { battery_response.begin(), battery_response.end() }
+            .raw_data      = std::vector<uint8_t> { battery_response.begin(), battery_response.end() },
         };
-    };
+    }
+
+    Result<LightsResult> setLights(hid_device* device_handle, bool state) override
+    {
+        Message lights_data  = { (state ? SETTING_STATE_ON : SETTING_STATE_OFF) };
+        auto send_msg_result = setSetting(device_handle, CMD_LED, lights_data);
+
+        if (send_msg_result.hasError()) {
+            return send_msg_result.error();
+        }
+
+        return LightsResult {
+            .enabled = state,
+            .mode    = state ? "on" : "off",
+        };
+    }
+
+    Result<VoicePromptsResult> setVoicePrompts(hid_device* device_handle, bool state) override
+    {
+        // Get current values for voice prompt volume and voice
+        auto get_init_response = getSetting(device_handle, CMD_PROMPT);
+        if (!get_init_response) {
+            return get_init_response.error();
+        }
+
+        const uint8_t init_volume = get_init_response.value().at(OFFSET_PROMPT_VOLUME);
+        const uint8_t init_voice  = get_init_response.value().at(OFFSET_PROMPT_VOICE);
+
+        Message prompt_data = { (state ? SETTING_STATE_ON : SETTING_STATE_OFF), init_volume, init_voice };
+
+        auto send_msg_result = setSetting(device_handle, CMD_PROMPT, prompt_data);
+        if (send_msg_result.hasError()) {
+            return send_msg_result.error();
+        }
+
+        return VoicePromptsResult { .enabled = state };
+    }
 
 private:
     using clock                 = std::chrono::steady_clock;
@@ -124,7 +185,7 @@ private:
     {
 
         // Check if trying to send payload on MSG_TYPE_READ
-        if (data.size() > 0 && msg_type == MSG_TYPE_READ) {
+        if (!data.empty() && msg_type == MSG_TYPE_READ) {
             std::string error_msg = std::format("Command {:02X} does not accept data on message type MSG_TYPE_READ", cmd);
             return DeviceError::invalidParameter(error_msg);
         }
@@ -206,6 +267,7 @@ private:
         }
     }
 
+    // Request link check
     Result<bool> checkLink(hid_device* device_handle)
     {
 
@@ -226,30 +288,72 @@ private:
         return static_cast<bool>(link_response.at(OFFSET_LINK_STATUS));
     }
 
-    static constexpr int expectedWriteDataSize(uint8_t cmd) noexcept
+    // Verify headset connection to dongle
+    Result<void> verifyLink(hid_device* device_handle)
     {
-        switch (cmd) {
-        case CMD_LED:
-            return 1;
-        default:
-            // Command not writable or unknown command
-            return -1;
+        auto link_result = checkLink(device_handle);
+        if (link_result.hasError()) {
+            return link_result.error();
         }
+
+        if (!link_result.value()) {
+            return DeviceError::deviceOffline("Headset is not connected to the dongle");
+        }
+
+        return {};
     }
 
-    static constexpr int expectedReadDataSize(uint8_t cmd) noexcept
+    static std::span<const uint8_t> getMessageData(uint8_t cmd, std::span<const uint8_t> msg, uint8_t mode = MSG_TYPE_READ)
     {
-        switch (cmd) {
-        case CMD_LINK:
-            return 1;
-        case CMD_BATTERY:
-            return 6;
-        case CMD_LED:
-            return 1;
-        default:
-            // Unknown command
-            return -1;
+        auto data_size = mode == MSG_TYPE_READ ? expectedReadDataSize(cmd) : expectedWriteDataSize(cmd);
+        return msg.subspan(OFFSET_DATA_START, data_size);
+    }
+
+    Result<Message> getSetting(hid_device* device_handle, uint8_t cmd)
+    {
+
+        if (auto verify_link = verifyLink(device_handle); verify_link.hasError()) {
+            return verify_link.error();
         }
+
+        auto send_msg_result = sendMessage(device_handle, cmd);
+
+        if (send_msg_result.hasError()) {
+            return send_msg_result.error();
+        }
+
+        auto response = receiveMessage(device_handle, cmd);
+
+        if (!response) {
+            return response.error();
+        }
+
+        return response;
+    }
+
+    Result<void> setSetting(hid_device* device_handle, uint8_t cmd, std::span<const uint8_t> data)
+    {
+        if (auto verify_link = verifyLink(device_handle); verify_link.hasError()) {
+            return verify_link.error();
+        }
+
+        if (auto send_msg_result = sendMessage(device_handle, cmd, data, MSG_TYPE_WRITE); send_msg_result.hasError()) {
+            return send_msg_result.error();
+        }
+
+        // Verify if write is successful
+        auto response = getSetting(device_handle, cmd);
+        if (!response) {
+            return response.error();
+        }
+
+        std::span<const uint8_t> response_data = getMessageData(cmd, response.value());
+        if (!std::ranges::equal(response_data, data)) {
+            std::string error_msg = std::format("Command {:02X} write failed", cmd);
+            return DeviceError::protocolError(error_msg);
+        }
+
+        return {};
     }
 };
 } // namespace headsetcontrol
