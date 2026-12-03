@@ -8,6 +8,11 @@
 - Headset and USB ID (vid:pid):
 - OS (Linux / macOS / Windows):
 - What was tested (e.g. `-b`, `-s 64`):
+- Output from the device (paste):
+
+### AI agent and model (if used)
+
+<!--- If an AI agent wrote or helped with this pull request: which one and which model. --->
 
 ### Checklist
 

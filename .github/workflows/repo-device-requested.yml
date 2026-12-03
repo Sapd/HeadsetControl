@@ -27,3 +27,5 @@ jobs:
             3. Post your findings (screenshots, data) here - we're happy to help!
 
             See [ADDING_A_DEVICE.md](https://github.com/Sapd/HeadsetControl/blob/master/docs/ADDING_A_DEVICE.md) for detailed instructions.
+
+            Using an AI coding agent for this is fine. An issue alone usually doesn't lead to support; a pull request with output from the real device does. See [CONTRIBUTING.md](https://github.com/Sapd/HeadsetControl/blob/master/CONTRIBUTING.md) for what it needs.

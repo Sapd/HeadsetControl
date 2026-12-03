@@ -26,3 +26,11 @@ body:
     - Windows
   validations:
     required: true
+- type: input
+  id: ai
+  attributes:
+    label: AI agent and model (if used)
+    description: If an AI agent wrote or helped with this issue, which one and which model.
+    placeholder: ex. Claude Code, Claude Opus 5.5
+  validations:
+    required: false

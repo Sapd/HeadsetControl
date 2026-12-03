@@ -331,7 +331,7 @@ headsetcontrol --test-device -b
 
 ## Contributing
 
-Want to add support for a new headset or improve the software? See the [Development Guide](docs/DEVELOPMENT.md).
+Want to add support for a new headset or improve the software? See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Development Guide](docs/DEVELOPMENT.md).
 
 Adding a new device requires capturing USB traffic between the headset and its Windows software using Wireshark or USBlyzer (a VM with USB passthrough works well).
 

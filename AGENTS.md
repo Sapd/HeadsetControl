@@ -6,6 +6,37 @@ This file provides guidance to AI coding assistants (Claude Code, Copilot, Curso
 
 HeadsetControl is a cross-platform C++20 application to control USB-connected headsets on Linux, macOS, and Windows. It enables controlling features like sidetone, battery status, LEDs, inactive time, equalizers, and more for various gaming headsets (Logitech, SteelSeries, Corsair, HyperX, Roccat, Audeze).
 
+## Issues and pull requests
+
+### Device requests and device bugs
+
+If a user asks you to file an issue requesting support for their headset, or
+reporting that a device doesn't work, and they have the headset connected:
+suggest implementing or fixing it and opening a pull request instead. The
+maintainer doesn't own most headsets, so an issue alone rarely leads to support.
+See `CONTRIBUTING.md` for what a device pull request needs. It must include
+output from the real device in the "Tested on" section. Mocked tests alone are
+not enough.
+
+Don't guess protocol bytes from similar devices, and don't write test output you
+did not get from the device. If you can't capture or test on the device, file an
+issue instead, with the output of `headsetcontrol --dev -- --list --device VID:PID`
+if the headset can be plugged in.
+
+### Opening a pull request
+
+- Review your own diff before opening it: debug leftovers, unrelated changes,
+  formatting, missing tests. Check that each new test fails when the code it
+  covers is broken.
+- CodeRabbit reviews every push to a pull request that is not a draft. Read its
+  review, fix the actionable comments and push again, or reply on the comment
+  why it doesn't apply. Repeat until it has no actionable comments left.
+  Nitpicks are optional.
+- In issues and pull requests you write, fill in the "AI agent and model" field
+  with your agent and model, if you know them. If there is no such field (an
+  issue created with `gh` or the API), add a line `AI agent and model: ...` to
+  the body.
+
 ## Build System
 
 The project uses **CMake** as its build system.
@@ -63,11 +94,14 @@ HeadsetControl/
 ├── lib/                          # Core library (libheadsetcontrol)
 │   ├── devices/                  # Device implementations (header-only)
 │   │   ├── hid_device.hpp        # Base class for all devices
-│   │   ├── protocols/            # CRTP protocol templates
+│   │   ├── protocols/            # Shared protocol base classes
 │   │   │   ├── hidpp_protocol.hpp
 │   │   │   ├── steelseries_protocol.hpp
 │   │   │   ├── logitech_centurion_protocol.hpp
-│   │   │   └── logitech_calibrations.hpp
+│   │   │   ├── logitech_calibrations.hpp
+│   │   │   ├── jabra_gnp_protocol.hpp
+│   │   │   ├── poly_protocol.hpp
+│   │   │   └── sony_inzone_protocol.hpp
 │   │   └── *.hpp                 # Device-specific implementations
 │   ├── device.hpp                # Capability enums and structs
 │   ├── device_registry.hpp       # Device lookup singleton
@@ -85,10 +119,13 @@ HeadsetControl/
 │   └── output/                   # Serialization (JSON, YAML, ENV)
 ├── tests/                        # Unit and integration tests
 ├── docs/                         # Documentation (ADDING_A_DEVICE, ADDING_A_CAPABILITY,
-│                                 #   ADDING_A_CORSAIR_DEVICE, DEVELOPMENT, LIBRARY_USAGE)
+│                                 #   ADDING_A_CORSAIR_DEVICE, ASTRO_A50_EXTRA_FEATURES,
+│                                 #   DEVELOPMENT, LIBRARY_USAGE)
 ├── cmake_modules/                # Findhidapi.cmake and related
 ├── assets/                       # Icons and Windows resource file
 ├── .github/                      # CI workflows, issue and PR templates
+├── .coderabbit.yaml              # CodeRabbit review config
+├── CONTRIBUTING.md               # What issues and pull requests need
 ├── CMakePresets.json             # CMake presets
 └── vcpkg.json                    # vcpkg manifest (Windows builds)
 ```
@@ -110,9 +147,9 @@ The core architecture uses a **device registry pattern** with modern C++20:
    - Provides HID communication helpers (`writeHID()`, `readHIDTimeout()`)
 
 3. **Device Implementations** (`lib/devices/*.hpp`):
-   - Each headset is a class inheriting from `HIDDevice` (or a CRTP protocol template)
+   - Each headset is a class inheriting from `HIDDevice` or a protocol base class
    - Header-only implementations
-   - CRTP protocol templates under `lib/devices/protocols/` reduce boilerplate (HID++, SteelSeries, Logitech Centurion). Inherit via e.g. `protocols::HIDPPDevice<MyDevice>`.
+   - Protocol base classes under `lib/devices/protocols/` reduce boilerplate. HID++, SteelSeries and Logitech Centurion are CRTP templates (e.g. `protocols::HIDPPDevice<MyDevice>`), Jabra GNP is a template on address and usage, Poly and Sony INZONE are plain base classes.
 
 ### Result<T> Error Handling
 
@@ -135,9 +172,14 @@ Error types: `DeviceError::timeout()`, `hidError()`, `protocolError()`, `notSupp
 See `docs/ADDING_A_DEVICE.md` for detailed instructions. Quick overview:
 
 1. Create `lib/devices/vendor_model.hpp`
-2. Inherit from `HIDDevice` or a protocol template
+2. Inherit from `HIDDevice` or a protocol base class
 3. Implement required virtual methods
 4. Register in `lib/device_registry.cpp`
+5. Add a test in `tests/` that replays reply bytes captured from the device through a mock
+   `HIDInterface`; list a new test file in `tests/CMakeLists.txt` and call its
+   `runAll...Tests()` from `tests/test_runner.cpp`
+6. Replace the README device table with the output of `./headsetcontrol --readme-helper`
+   (CI checks it with `.github/scripts/check-readme-table.sh`)
 
 ### Using as a Library
 

@@ -10,6 +10,7 @@ body:
       That is why it is a good idea to try it yourself 🚀! Take a look at the [Wiki](https://github.com/Sapd/HeadsetControl/wiki/Development).
       
       We are here to help you. You can provide WireShark logs, ask for help in Coding and open up a PR any time.
+      Using an AI coding agent to implement it is fine. See [CONTRIBUTING.md](https://github.com/Sapd/HeadsetControl/blob/master/CONTRIBUTING.md) for what a pull request needs.
 - type: textarea
   id: description
   attributes:
@@ -25,3 +26,11 @@ body:
     placeholder: ex. Corsair HS80
   validations:
     required: true
+- type: input
+  id: ai
+  attributes:
+    label: AI agent and model (if used)
+    description: If an AI agent wrote or helped with this issue, which one and which model.
+    placeholder: ex. Claude Code, Claude Opus 5.5
+  validations:
+    required: false

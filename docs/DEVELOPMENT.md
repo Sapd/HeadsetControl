@@ -269,11 +269,4 @@ Windows HID implementation differs from Linux/macOS:
 
 ## Submitting Changes
 
-1. Fork the repository
-2. Create a feature branch
-3. Run `make format` before committing
-4. Ensure `make check` passes
-5. Update documentation if needed
-6. Submit a pull request
-
-For major changes, open an issue first to discuss the approach.
+See [CONTRIBUTING.md](../CONTRIBUTING.md).

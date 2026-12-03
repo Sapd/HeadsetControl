@@ -361,7 +361,8 @@ make
   `README.md` with its output. CI fails when the two differ. A limitation users will notice
   (a setting the vendor software overrides, a variant without a feature) goes in a note below
   the table.
-- In the pull request, name the headset, its USB ID and the OS you tested on.
+- In the pull request, name the headset, its USB ID and the OS you tested on, and paste the
+  output from the device (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
 
 ## Helper Utilities
 
