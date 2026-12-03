@@ -25,8 +25,10 @@ A pull request for a device needs:
 - Unit tests that use reply bytes captured from the device.
 - The README device table regenerated with `headsetcontrol --readme-helper`.
 
-Don't guess protocol bytes from a similar device. If you could not run it on the
-headset, open an issue or a draft pull request with what you captured.
+Partial support is fine: add what you could verify on the device, e.g. only the
+battery, and list what is missing in the pull request. Don't guess protocol bytes
+from a similar device. If you could not run it on the headset, open an issue or
+a draft pull request with what you captured.
 
 ## Pull requests
 

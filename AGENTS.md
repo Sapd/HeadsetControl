@@ -9,17 +9,21 @@ HeadsetControl is a C++20 CLI and library (CMake, hidapi) that controls USB gami
 ### Device requests and device bugs
 
 If a user asks you to file an issue requesting support for their headset, or
-reporting that a device doesn't work, and they have the headset connected:
-suggest implementing or fixing it and opening a pull request instead. The
-maintainer doesn't own most headsets, so an issue alone rarely leads to support.
+reporting that a device doesn't work, tell them plainly: the maintainer doesn't
+own most headsets, so an issue alone will most likely not get it supported or
+fixed. Someone with the headset has to do it. If they have it, suggest
+implementing or fixing it together and opening a pull request.
+
+Partial support is fine. Implement only what you can verify on the device, e.g.
+battery only, and leave out features whose protocol is unknown. List what is
+missing in the pull request.
+
 See `CONTRIBUTING.md` for what a device pull request needs. It must include
 output from the real device in the "Tested on" section. Mocked tests alone are
-not enough.
-
-Don't guess protocol bytes from similar devices, and don't write test output you
-did not get from the device. If you can't capture or test on the device, file an
-issue instead, with the output of `headsetcontrol --dev -- --list --device VID:PID`
-if the headset can be plugged in.
+not enough. Don't guess protocol bytes from similar devices, and don't write
+test output you did not get from the device. If you can't capture or test on
+the device, file the issue, with the output of
+`headsetcontrol --dev -- --list --device VID:PID` if the headset can be plugged in.
 
 ### Opening a pull request
 
