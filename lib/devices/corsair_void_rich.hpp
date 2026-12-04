@@ -6,6 +6,7 @@
 #include <array>
 #include <chrono>
 #include <string_view>
+#include <thread>
 
 using namespace std::string_view_literals;
 
@@ -78,16 +79,28 @@ public:
             return result.error();
         }
 
-        // Read response (5 bytes)
+        // Read response (5 bytes), discarding any unrelated reports (e.g. stale 0x65 mode replies)
+        constexpr int MAX_BATTERY_READ_ATTEMPTS = 5;
         std::array<uint8_t, 5> response {};
-        auto read_result = readHIDTimeout(device_handle, response, hsc_device_timeout);
+        bool got_battery_report = false;
+        for (int attempt = 0; attempt < MAX_BATTERY_READ_ATTEMPTS; ++attempt) {
+            response.fill(0);
+            auto read_result = readHIDTimeout(device_handle, response, hsc_device_timeout);
+            if (!read_result) {
+                return read_result.error();
+            }
+            if (*read_result >= 5 && response[0] == 0x64) {
+                got_battery_report = true;
+                break;
+            }
+        }
 
         auto end_time = std::chrono::steady_clock::now();
         auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(
             end_time - start_time);
 
-        if (!read_result) {
-            return read_result.error();
+        if (!got_battery_report) {
+            return DeviceError::timeout("Did not receive 0x64 battery report");
         }
 
         // Parse the Corsair battery packet
@@ -198,10 +211,62 @@ public:
 
     Result<LightsResult> setLights(hid_device* device_handle, bool on) override
     {
-        // Corsair uses inverted logic: 0x00 = ON, 0x01 = OFF
-        std::array<uint8_t, 3> data { 0xC8, static_cast<uint8_t>(on ? 0x00 : 0x01), 0x00 };
+        // Query current mode via report 0x65 (mirrors 0xC8: 0x00 = hardware mode, 0x01 = software mode)
+        constexpr int MODE_QUERY_TIMEOUT_MS       = 200;
+        constexpr int MAX_MODE_READ_ATTEMPTS      = 3;
+        constexpr uint8_t LP55231_DEFAULT_CURRENT = 0xAF; // 17.5 mA
+        constexpr auto HW_MODE_SETTLE_DELAY       = std::chrono::milliseconds(150);
 
-        if (auto result = writeHID(device_handle, data); !result) {
+        std::array<uint8_t, 2> mode_request { 0xC9, 0x65 };
+        if (auto result = writeHID(device_handle, mode_request); !result) {
+            return result.error();
+        }
+
+        bool need_hw_mode = true;
+        std::array<uint8_t, 8> mode_response {};
+        for (int attempt = 0; attempt < MAX_MODE_READ_ATTEMPTS; ++attempt) {
+            mode_response.fill(0);
+            auto read_result = readHIDTimeout(device_handle, mode_response, MODE_QUERY_TIMEOUT_MS);
+            if (!read_result) {
+                if (read_result.error().code == DeviceError::Code::Timeout) {
+                    break;
+                }
+                return read_result.error();
+            }
+            if (*read_result >= 1 && mode_response[0] == 0x65) {
+                if (*read_result >= 2 && mode_response[1] == 0x00) {
+                    need_hw_mode = false;
+                }
+                break;
+            }
+        }
+
+        // Keep the headset in hardware mode (0xC8 0x00 0x00) so the physical mute button
+        // and red microphone mute LED remain controlled by firmware. Switching to software
+        // mode (0xC8 0x01 0x00) disables all LEDs (including the mic LED) and mute handling.
+        if (need_hw_mode) {
+            std::array<uint8_t, 3> hw_mode { 0xC8, 0x00, 0x00 };
+            if (auto result = writeHID(device_handle, hw_mode); !result) {
+                return result.error();
+            }
+            settle(HW_MODE_SETTLE_DELAY);
+        }
+
+        // Report 0xCB writes directly to the internal TI LP55231 9-channel LED driver:
+        //   Earcup RGB channels: D1=0x26, D2=0x27, D3=0x28, D4=0x29, D7=0x2C, D8=0x2D
+        //   Mic/InfoMic channels: D5=0x2A, D6=0x2B, D9=0x2E (left untouched)
+        const uint8_t current = on ? LP55231_DEFAULT_CURRENT : 0x00;
+        std::array<uint8_t, 20> led_data {
+            0xCB, 0x06,
+            0x26, current,
+            0x27, current,
+            0x28, current,
+            0x29, current,
+            0x2C, current,
+            0x2D, current
+        };
+
+        if (auto result = writeHID(device_handle, led_data); !result) {
             return result.error();
         }
 
@@ -254,6 +319,12 @@ public:
         }
 
         return info;
+    }
+
+protected:
+    virtual void settle(std::chrono::milliseconds delay) const
+    {
+        std::this_thread::sleep_for(delay);
     }
 };
 } // namespace headsetcontrol
