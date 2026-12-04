@@ -3108,12 +3108,14 @@ void testAudezeMaxwellEqFailures()
 
 class CorsairVoidScriptedHID final : public ScriptedHIDInterface {
 public:
-    size_t fail_on_write = 0; // 1-based; 0 means never
+    size_t fail_on_write  = 0; // 1-based; 0 means never
+    size_t write_attempts = 0;
 
     [[nodiscard]] auto write(hid_device* device_handle, std::span<const uint8_t> data)
         -> Result<void> override
     {
-        if (fail_on_write != 0 && writes.size() + 1 == fail_on_write) {
+        ++write_attempts;
+        if (fail_on_write != 0 && write_attempts == fail_on_write) {
             return DeviceError::hidError("Simulated HID write error");
         }
         return ScriptedHIDInterface::write(device_handle, data);
@@ -3227,14 +3229,40 @@ void testCorsairVoidLightsWire()
         ASSERT_EQ(1u, dev.settles.size(), "Fallback should settle after sending 0xC8");
     }
 
-    // 6. Write failure propagates error
+    // 6. Write failure propagates error without further write attempts
     {
         TestableCorsairVoid dev;
         dev.hid.fail_on_write = 1;
 
         auto result = dev.setLights(nullptr, false);
         ASSERT_TRUE(result.hasError(), "HID write failure on mode query must propagate error");
-        ASSERT_EQ(0u, dev.hid.writes.size(), "No further writes should occur after write failure");
+        ASSERT_EQ(1u, dev.hid.write_attempts, "Must stop after the single failed write attempt");
+        ASSERT_EQ(0u, dev.hid.writes.size(), "No successful writes should be recorded");
+    }
+
+    // 7. Non-timeout HID read error propagates without falling through to 0xC8/0xCB
+    {
+        TestableCorsairVoid dev;
+        dev.hid.replies.push_back(DeviceError::hidError("Simulated HID read error"));
+
+        auto result = dev.setLights(nullptr, false);
+        ASSERT_TRUE(result.hasError(), "Non-timeout HID read error must propagate");
+        ASSERT_EQ(static_cast<int>(DeviceError::Code::HIDError), static_cast<int>(result.error().code),
+            "Propagated error should preserve HIDError code");
+        ASSERT_EQ(1u, dev.hid.write_attempts, "No further writes after non-timeout read error");
+        ASSERT_EQ(0u, dev.settles.size(), "No settle after read error");
+    }
+
+    // 8. getBattery discards a queued stale 0x65 mode reply before parsing 0x64
+    {
+        TestableCorsairVoid dev;
+        dev.hid.replies.push_back(std::vector<uint8_t> { 0x65, 0x00, 0x00 });
+        dev.hid.replies.push_back(std::vector<uint8_t> { 0x64, 0x00, 0xae, 0xb1, 0x01 });
+
+        auto battery = dev.getBattery(nullptr);
+        ASSERT_TRUE(battery.hasValue(), "getBattery should skip stale 0x65 reply and parse 0x64");
+        ASSERT_EQ(46, battery->level_percent, "Battery level should be 46% (0xae & 0x7f)");
+        ASSERT_EQ(MICROPHONE_UP, battery->mic_status, "Mic up flag (0x80) should be decoded");
     }
 
     std::cout << "    [OK] Corsair Void lights wire protocol verified" << std::endl;

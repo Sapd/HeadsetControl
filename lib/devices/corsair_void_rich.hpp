@@ -79,16 +79,28 @@ public:
             return result.error();
         }
 
-        // Read response (5 bytes)
+        // Read response (5 bytes), discarding any unrelated reports (e.g. stale 0x65 mode replies)
+        constexpr int MAX_BATTERY_READ_ATTEMPTS = 5;
         std::array<uint8_t, 5> response {};
-        auto read_result = readHIDTimeout(device_handle, response, hsc_device_timeout);
+        bool got_battery_report = false;
+        for (int attempt = 0; attempt < MAX_BATTERY_READ_ATTEMPTS; ++attempt) {
+            response.fill(0);
+            auto read_result = readHIDTimeout(device_handle, response, hsc_device_timeout);
+            if (!read_result) {
+                return read_result.error();
+            }
+            if (*read_result >= 5 && response[0] == 0x64) {
+                got_battery_report = true;
+                break;
+            }
+        }
 
         auto end_time = std::chrono::steady_clock::now();
         auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(
             end_time - start_time);
 
-        if (!read_result) {
-            return read_result.error();
+        if (!got_battery_report) {
+            return DeviceError::timeout("Did not receive 0x64 battery report");
         }
 
         // Parse the Corsair battery packet
@@ -213,9 +225,13 @@ public:
         bool need_hw_mode = true;
         std::array<uint8_t, 8> mode_response {};
         for (int attempt = 0; attempt < MAX_MODE_READ_ATTEMPTS; ++attempt) {
+            mode_response.fill(0);
             auto read_result = readHIDTimeout(device_handle, mode_response, MODE_QUERY_TIMEOUT_MS);
             if (!read_result) {
-                break;
+                if (read_result.error().code == DeviceError::Code::Timeout) {
+                    break;
+                }
+                return read_result.error();
             }
             if (*read_result >= 1 && mode_response[0] == 0x65) {
                 if (*read_result >= 2 && mode_response[1] == 0x00) {
