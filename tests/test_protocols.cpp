@@ -13,6 +13,7 @@
 #include "devices/audeze_maxwell.hpp"
 #include "devices/audeze_maxwell2.hpp"
 #include "devices/corsair_device.hpp"
+#include "devices/corsair_void_rich.hpp"
 #include "devices/logitech_astro_a20x.hpp"
 #include "devices/logitech_astro_a50.hpp"
 #include "devices/logitech_astro_a50_gen4.hpp"
@@ -726,13 +727,13 @@ void testCorsairPacketFormat()
     ASSERT_EQ(0xCA, notif_cmd[0], "Notification cmd byte 0");
     ASSERT_EQ(0x02, notif_cmd[1], "Notification cmd byte 1");
 
-    // Lights command (note: 0x00 = ON, 0x01 = OFF - inverted)
-    std::array<uint8_t, 3> lights_on  = { 0xC8, 0x00, 0x00 };
-    std::array<uint8_t, 3> lights_off = { 0xC8, 0x01, 0x00 };
+    // Mode command (0x00 = hardware mode, 0x01 = software/iCUE mode)
+    std::array<uint8_t, 3> hw_mode = { 0xC8, 0x00, 0x00 };
+    std::array<uint8_t, 3> sw_mode = { 0xC8, 0x01, 0x00 };
 
-    ASSERT_EQ(0xC8, lights_on[0], "Lights cmd byte 0");
-    ASSERT_EQ(0x00, lights_on[1], "Lights ON value (inverted)");
-    ASSERT_EQ(0x01, lights_off[1], "Lights OFF value (inverted)");
+    ASSERT_EQ(0xC8, hw_mode[0], "Mode cmd byte 0");
+    ASSERT_EQ(0x00, hw_mode[1], "Hardware mode value");
+    ASSERT_EQ(0x01, sw_mode[1], "Software mode value");
 
     std::cout << "    [OK] Corsair packet format verified" << std::endl;
 }
@@ -3101,6 +3102,144 @@ void testAudezeMaxwellEqFailures()
     ASSERT_EQ(40u, coefficient_readback.hid.writes.size(), "Coefficient readback failure does not retry writes");
 }
 
+// ============================================================================
+// Corsair Void Lights Wire Tests
+// ============================================================================
+
+class CorsairVoidScriptedHID final : public ScriptedHIDInterface {
+public:
+    size_t fail_on_write = 0; // 1-based; 0 means never
+
+    [[nodiscard]] auto write(hid_device* device_handle, std::span<const uint8_t> data)
+        -> Result<void> override
+    {
+        if (fail_on_write != 0 && writes.size() + 1 == fail_on_write) {
+            return DeviceError::hidError("Simulated HID write error");
+        }
+        return ScriptedHIDInterface::write(device_handle, data);
+    }
+};
+
+class TestableCorsairVoid final : public CorsairVoidRich {
+public:
+    mutable CorsairVoidScriptedHID hid;
+    mutable std::vector<std::chrono::milliseconds> settles;
+
+protected:
+    HIDInterface& getHIDInterface() const override { return hid; }
+
+    void settle(std::chrono::milliseconds delay) const override
+    {
+        settles.push_back(delay);
+    }
+};
+
+void testCorsairVoidLightsWire()
+{
+    std::cout << "  Testing Corsair Void lights wire protocol (LP55231 earcup-only)..." << std::endl;
+
+    const std::vector<uint8_t> expected_mode_query { 0xC9, 0x65 };
+    const std::vector<uint8_t> expected_hw_mode { 0xC8, 0x00, 0x00 };
+    const std::vector<uint8_t> expected_led_off {
+        0xCB, 0x06,
+        0x26, 0x00,
+        0x27, 0x00,
+        0x28, 0x00,
+        0x29, 0x00,
+        0x2C, 0x00,
+        0x2D, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+    };
+    const std::vector<uint8_t> expected_led_on {
+        0xCB, 0x06,
+        0x26, 0xAF,
+        0x27, 0xAF,
+        0x28, 0xAF,
+        0x29, 0xAF,
+        0x2C, 0xAF,
+        0x2D, 0xAF,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+    };
+
+    // 1. Already in hardware mode (captured 0x65 reply from 1b1c:0a55): turning lights OFF
+    {
+        TestableCorsairVoid dev;
+        dev.hid.replies.push_back(std::vector<uint8_t> { 0x65, 0x00, 0x00 });
+
+        auto result = dev.setLights(nullptr, false);
+        ASSERT_TRUE(result.hasValue() && !result->enabled, "Lights OFF in hardware mode should succeed");
+        ASSERT_EQ(2u, dev.hid.writes.size(), "Hardware mode should send mode query + 0xCB without 0xC8");
+        ASSERT_TRUE(dev.hid.writes[0] == expected_mode_query, "First write should query report 0x65");
+        ASSERT_TRUE(dev.hid.writes[1] == expected_led_off, "Second write should zero earcup LP55231 currents");
+        ASSERT_EQ(0u, dev.settles.size(), "No settle delay needed when already in hardware mode");
+    }
+
+    // 2. Already in hardware mode: turning lights ON restores 0xAF current
+    {
+        TestableCorsairVoid dev;
+        dev.hid.replies.push_back(std::vector<uint8_t> { 0x65, 0x00, 0x00 });
+
+        auto result = dev.setLights(nullptr, true);
+        ASSERT_TRUE(result.hasValue() && result->enabled, "Lights ON in hardware mode should succeed");
+        ASSERT_EQ(2u, dev.hid.writes.size(), "Hardware mode ON should send mode query + 0xCB");
+        ASSERT_TRUE(dev.hid.writes[0] == expected_mode_query, "First write should query report 0x65");
+        ASSERT_TRUE(dev.hid.writes[1] == expected_led_on, "Second write should restore earcup LP55231 currents to 0xAF");
+        ASSERT_EQ(0u, dev.settles.size(), "No settle delay needed when already in hardware mode");
+    }
+
+    // 3. Recovering from software mode (captured 0x65 reply 65 01 00 from 1b1c:0a55)
+    {
+        TestableCorsairVoid dev;
+        dev.hid.replies.push_back(std::vector<uint8_t> { 0x65, 0x01, 0x00 });
+
+        auto result = dev.setLights(nullptr, false);
+        ASSERT_TRUE(result.hasValue() && !result->enabled, "Lights OFF from software mode should succeed");
+        ASSERT_EQ(3u, dev.hid.writes.size(), "Software mode should send query + 0xC8 hw mode + 0xCB");
+        ASSERT_TRUE(dev.hid.writes[0] == expected_mode_query, "First write should query report 0x65");
+        ASSERT_TRUE(dev.hid.writes[1] == expected_hw_mode, "Second write should restore hardware mode (0xC8 0x00 0x00)");
+        ASSERT_TRUE(dev.hid.writes[2] == expected_led_off, "Third write should zero earcup LP55231 currents");
+        ASSERT_EQ(1u, dev.settles.size(), "Restoring hardware mode should settle once");
+        ASSERT_EQ(150, dev.settles[0].count(), "Hardware mode settle delay should be 150ms");
+    }
+
+    // 4. Unsolicited 0x64 status report (captured from 1b1c:0a55) before 0x65 reply
+    {
+        TestableCorsairVoid dev;
+        dev.hid.replies.push_back(std::vector<uint8_t> { 0x64, 0x00, 0xae, 0xb1, 0x01 });
+        dev.hid.replies.push_back(std::vector<uint8_t> { 0x65, 0x00, 0x00 });
+
+        auto result = dev.setLights(nullptr, false);
+        ASSERT_TRUE(result.hasValue() && !result->enabled, "Should skip unsolicited 0x64 and read 0x65");
+        ASSERT_EQ(2u, dev.hid.writes.size(), "Skipping 0x64 should recognize hardware mode without sending 0xC8");
+        ASSERT_TRUE(dev.hid.writes[1] == expected_led_off, "Should send LP55231 earcup-off packet");
+        ASSERT_EQ(0u, dev.settles.size(), "No settle delay after recognizing hardware mode");
+    }
+
+    // 5. Mode query timeout falls back safely to sending hardware mode + settle + 0xCB
+    {
+        TestableCorsairVoid dev;
+
+        auto result = dev.setLights(nullptr, false);
+        ASSERT_TRUE(result.hasValue() && !result->enabled, "Timeout on 0x65 should fall back to hardware mode");
+        ASSERT_EQ(3u, dev.hid.writes.size(), "Timeout fallback should send query + 0xC8 hw mode + 0xCB");
+        ASSERT_TRUE(dev.hid.writes[1] == expected_hw_mode, "Fallback should send 0xC8 0x00 0x00");
+        ASSERT_TRUE(dev.hid.writes[2] == expected_led_off, "Fallback should send LP55231 earcup-off packet");
+        ASSERT_EQ(1u, dev.settles.size(), "Fallback should settle after sending 0xC8");
+    }
+
+    // 6. Write failure propagates error
+    {
+        TestableCorsairVoid dev;
+        dev.hid.fail_on_write = 1;
+
+        auto result = dev.setLights(nullptr, false);
+        ASSERT_TRUE(result.hasError(), "HID write failure on mode query must propagate error");
+        ASSERT_EQ(0u, dev.hid.writes.size(), "No further writes should occur after write failure");
+    }
+
+    std::cout << "    [OK] Corsair Void lights wire protocol verified" << std::endl;
+}
+
 void runAllProtocolTests()
 {
     std::cout << "\n============================================" << std::endl;
@@ -3206,6 +3345,7 @@ void runAllProtocolTests()
     runTest("Corsair Sidetone Mapping", testCorsairSidetoneMapping);
     runTest("Corsair Battery Response", testCorsairBatteryResponseParsing);
     runTest("Corsair Packet Format", testCorsairPacketFormat);
+    runTest("Corsair Void Lights Wire", testCorsairVoidLightsWire);
 
     std::cout << "\n--------------------------------------------" << std::endl;
     std::cout << "Protocol Tests: " << passed << " passed, " << failed << " failed" << std::endl;
