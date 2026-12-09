@@ -41,6 +41,7 @@
 #include "devices/hyperx_cloud_2_wireless.hpp"
 #include "devices/hyperx_cloud_2_wireless_kingston.hpp"
 #include "devices/hyperx_cloud_3.hpp"
+#include "devices/hyperx_cloud_3s_wireless.hpp"
 #include "devices/hyperx_cloud_alpha_2_wireless.hpp"
 #include "devices/hyperx_cloud_alpha_s.hpp"
 #include "devices/hyperx_cloud_alpha_wireless.hpp"
@@ -177,6 +178,7 @@ void DeviceRegistry::initialize()
         registerDevice(std::make_unique<HyperXCloud2Wireless>());
         registerDevice(std::make_unique<HyperXCloud2WirelessKingston>());
         registerDevice(std::make_unique<HyperXCloud3>());
+        registerDevice(std::make_unique<HyperXCloud3SWireless>());
 
         // Roccat devices
         registerDevice(std::make_unique<RoccatElo71Air>());
