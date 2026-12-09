@@ -158,6 +158,18 @@ void testCloud3SHeadsetOff()
     }
 }
 
+void testCloud3SBatteryTruncated()
+{
+    Cloud3SMockHID hid;
+    TestableCloud3S device(hid);
+    hid.reads.push_back(reply(0x02, { 0x02 }));
+    auto truncated = reply(0x06, { 0x61, 0x10, 0x53 });
+    truncated.resize(7);
+    hid.reads.push_back(truncated);
+    auto result = device.getBattery(nullptr);
+    CLOUD3S_ASSERT(result.hasError(), "a battery reply without the voltage must not be used");
+}
+
 void testCloud3SNoReply()
 {
     // A dongle that stopped passing the headset's replies on answers the link query only
@@ -173,8 +185,10 @@ void testCloud3SSidetone()
 {
     Cloud3SMockHID hid;
     TestableCloud3S device(hid);
-    CLOUD3S_ASSERT(device.setSidetone(nullptr, 64).hasValue(), "sidetone on");
-    CLOUD3S_ASSERT(device.setSidetone(nullptr, 0).hasValue(), "sidetone off");
+    auto on  = device.setSidetone(nullptr, 64);
+    auto off = device.setSidetone(nullptr, 0);
+    CLOUD3S_ASSERT(on.hasValue() && on->device_level == 1 && !on->is_muted, "sidetone on");
+    CLOUD3S_ASSERT(off.hasValue() && off->device_level == 0 && off->is_muted, "sidetone off");
     CLOUD3S_ASSERT(hid.writes.size() == 2, "one report each");
     CLOUD3S_ASSERT(hid.writes[0] == request(0x00, 0x0d, { 0x01 }), "any level turns mic monitoring on");
     CLOUD3S_ASSERT(hid.writes[1] == request(0x00, 0x0d, { 0x00 }), "level 0 turns it off");
@@ -188,6 +202,10 @@ void testCloud3SInactiveTime()
     CLOUD3S_ASSERT(device.setInactiveTime(nullptr, 0).hasValue(), "never");
     CLOUD3S_ASSERT(hid.writes[0] == request(0x00, 0x4a, { 0x02, 0x58 }), "minutes are sent as seconds, big-endian");
     CLOUD3S_ASSERT(hid.writes[1] == request(0x00, 0x4a, { 0x7a, 0xc0 }), "0 is sent as 7ac0, as NGENUITY does for never");
+    CLOUD3S_ASSERT(device.setInactiveTime(nullptr, 90).hasValue(), "90 minutes is the maximum");
+    auto too_long = device.setInactiveTime(nullptr, 91);
+    CLOUD3S_ASSERT(too_long.hasError() && too_long.error().code == DeviceError::Code::InvalidParameter, "91 minutes is rejected");
+    CLOUD3S_ASSERT(hid.writes.size() == 3, "nothing is sent for 91 minutes");
 }
 
 void testCloud3SEqualizer()
@@ -214,6 +232,7 @@ void runAllHyperXCloud3SWirelessTests()
     testCloud3SBattery();
     testCloud3SBatteryCharging();
     testCloud3SHeadsetOff();
+    testCloud3SBatteryTruncated();
     testCloud3SNoReply();
     testCloud3SSidetone();
     testCloud3SInactiveTime();

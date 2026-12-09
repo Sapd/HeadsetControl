@@ -228,6 +228,8 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 > **Note:** EPOS H3PRO Hybrid - works through its dongle or with the headset plugged in by cable. The headset reports its battery in steps of 20%. The microphone noise filter is either off (0) or on (1); the noise cancellation slider on the headset is separate and cannot be set.
 
+> **Note:** HyperX Cloud III S Wireless - on Linux, the dongle stops passing the headset's replies on after its first enumeration, so `-b` times out while settings still work. Set the usbcore quirk with `echo 03f0:02cc:r | sudo tee /sys/module/usbcore/parameters/quirks` (Linux 7.2 or later; `usbcore.quirks=03f0:02cc:r` on the kernel command line to keep it), then unplug the dongle and plug it back in. Sidetone is on or off: any level above 0 turns it on.
+
 ## Usage
 
 ```bash

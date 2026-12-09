@@ -27,7 +27,7 @@ namespace headsetcontrol {
  * byte 6:
  *   02                         link: 02 headset connected, 00 headset off
  *   06                         battery: percent, then voltage in mV (u16 BE); ff when off
- *   48                         charging: 00 discharging, 01 charging, 02 full
+ *   48                         charging: 00 discharging, 01 charging, 02 full (not seen yet)
  *   0d <on>                    mic monitoring on (01) or off (00)
  *   4a <seconds, u16 BE>       auto power-off delay; 0x7ac0 is what NGENUITY sends for "never"
  *   5f <band> <gain, s16 BE>   one equalizer band, gain in hundredths of a dB; the report for
@@ -61,7 +61,7 @@ public:
     static constexpr uint8_t OP_EQUALIZER     = 0x5f;
 
     static constexpr uint8_t LINK_CONNECTED = 0x02;
-    static constexpr uint8_t CHARGING_OFF   = 0x00;
+    static constexpr uint8_t CHARGING_ON    = 0x01;
     static constexpr int TIMEOUT_MS         = 1000;
 
     static constexpr uint16_t INACTIVE_TIME_NEVER = 0x7ac0;
@@ -121,7 +121,7 @@ public:
             return DeviceError::deviceOffline("Headset not connected");
         }
 
-        auto battery = query(device_handle, OP_BATTERY);
+        auto battery = query(device_handle, OP_BATTERY, 3);
         if (!battery) {
             return battery.error();
         }
@@ -138,7 +138,7 @@ public:
 
         return BatteryResult {
             .level_percent  = level,
-            .status         = (*charging)[PARAM_INDEX] == CHARGING_OFF ? BATTERY_AVAILABLE : BATTERY_CHARGING,
+            .status         = (*charging)[PARAM_INDEX] == CHARGING_ON ? BATTERY_CHARGING : BATTERY_AVAILABLE,
             .voltage_mv     = voltage,
             .raw_data       = std::vector<uint8_t> { battery->begin(), battery->end() },
             .query_duration = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start)
@@ -157,12 +157,17 @@ public:
             .min_level     = 0,
             .max_level     = 128,
             .device_min    = 0,
-            .device_max    = 1
+            .device_max    = 1,
+            .is_muted      = on == 0,
+            .device_level  = on
         };
     }
 
     Result<InactiveTimeResult> setInactiveTime(hid_device* device_handle, uint8_t minutes) override
     {
+        if (minutes > INACTIVE_TIME_MAX) {
+            return DeviceError::invalidParameter("Inactive time must be between 0 and 90 minutes");
+        }
         const uint16_t seconds = minutes == 0 ? INACTIVE_TIME_NEVER : static_cast<uint16_t>(minutes * 60);
         const auto high        = static_cast<uint8_t>(seconds >> 8);
         const auto low         = static_cast<uint8_t>(seconds & 0xff);
@@ -212,7 +217,7 @@ public:
     }
 
 private:
-    Result<std::array<uint8_t, MSG_SIZE>> query(hid_device* device_handle, uint8_t opcode) const
+    Result<std::array<uint8_t, MSG_SIZE>> query(hid_device* device_handle, uint8_t opcode, size_t value_size = 1) const
     {
         auto request          = makeRequest(opcode, {});
         request[ACCESS_INDEX] = ACCESS_READ;
@@ -231,7 +236,7 @@ private:
             if (!read) {
                 return read.error();
             }
-            if (*read > PARAM_INDEX && response[0] == REPORT_ID && response[ACCESS_INDEX] == ACCESS_READ && response[OPCODE_INDEX] == opcode) {
+            if (*read >= PARAM_INDEX + value_size && response[0] == REPORT_ID && response[ACCESS_INDEX] == ACCESS_READ && response[OPCODE_INDEX] == opcode) {
                 return response;
             }
         }
