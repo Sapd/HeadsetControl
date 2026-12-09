@@ -3,6 +3,7 @@
 #include "../result_types.hpp"
 #include "hid_device.hpp"
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <string_view>
@@ -15,18 +16,25 @@ namespace headsetcontrol {
  * @brief HyperX Cloud III S Wireless (2.4 GHz dongle)
  *
  * Features:
+ * - Battery level, voltage and charging state
  * - Sidetone (mic monitoring) on/off
  * - Inactive time (auto power-off)
  * - Equalizer (10 bands, 32 Hz to 16 kHz)
  *
  * The dongle's interface 3 has a vendor collection (usage page 0x01c0, usage 0x0001) that takes
  * 64-byte output reports with report ID 0x0c, laid out as 0c 02 03 <read 01 | write 00> 00
- * <opcode> <parameters...>:
+ * <opcode> <parameters...>. Read requests are answered with the same header and the value from
+ * byte 6:
+ *   02                         link: 02 headset connected, 00 headset off
+ *   06                         battery: percent, then voltage in mV (u16 BE); ff when off
+ *   48                         charging: 00 discharging, 01 charging, 02 full
  *   0d <on>                    mic monitoring on (01) or off (00)
  *   4a <seconds, u16 BE>       auto power-off delay; 0x7ac0 is what NGENUITY sends for "never"
  *   5f <band> <gain, s16 BE>   one equalizer band, gain in hundredths of a dB; the report for
  *                              the last band (9) carries 01 at offset 9 to apply the curve
- * Read requests (e.g. 06, battery) get no reply on Linux, so nothing is read back.
+ * On first enumeration after power-up, the dongle stops forwarding the headset's replies when the
+ * host asks for only the first 9 bytes of the configuration descriptor, as Linux does; only 02
+ * is then answered. The usbcore quirk 03f0:02cc:r (Linux 7.2+) avoids it, after a replug.
  */
 class HyperXCloud3SWireless : public HIDDevice {
 public:
@@ -39,13 +47,22 @@ public:
     static constexpr uint8_t REPORT_ID    = 0x0c;
     static constexpr uint8_t PREFIX_1     = 0x02;
     static constexpr uint8_t PREFIX_2     = 0x03;
+    static constexpr uint8_t ACCESS_READ  = 0x01;
     static constexpr uint8_t ACCESS_WRITE = 0x00;
+    static constexpr size_t ACCESS_INDEX  = 3;
     static constexpr size_t OPCODE_INDEX  = 5;
     static constexpr size_t PARAM_INDEX   = 6;
 
+    static constexpr uint8_t OP_LINK          = 0x02;
+    static constexpr uint8_t OP_BATTERY       = 0x06;
+    static constexpr uint8_t OP_CHARGING      = 0x48;
     static constexpr uint8_t OP_SIDETONE      = 0x0d;
     static constexpr uint8_t OP_INACTIVE_TIME = 0x4a;
     static constexpr uint8_t OP_EQUALIZER     = 0x5f;
+
+    static constexpr uint8_t LINK_CONNECTED = 0x02;
+    static constexpr uint8_t CHARGING_OFF   = 0x00;
+    static constexpr int TIMEOUT_MS         = 1000;
 
     static constexpr uint16_t INACTIVE_TIME_NEVER = 0x7ac0;
     static constexpr uint8_t INACTIVE_TIME_MAX    = 90;
@@ -73,7 +90,7 @@ public:
 
     constexpr int getCapabilities() const override
     {
-        return B(CAP_SIDETONE) | B(CAP_INACTIVE_TIME) | B(CAP_EQUALIZER);
+        return B(CAP_BATTERY_STATUS) | B(CAP_SIDETONE) | B(CAP_INACTIVE_TIME) | B(CAP_EQUALIZER);
     }
 
     constexpr capability_detail getCapabilityDetail([[maybe_unused]] enum capabilities cap) const override
@@ -89,6 +106,42 @@ public:
             .bands_step     = EQUALIZER_BAND_STEP,
             .bands_min      = static_cast<int>(EQUALIZER_BAND_MIN),
             .bands_max      = static_cast<int>(EQUALIZER_BAND_MAX)
+        };
+    }
+
+    Result<BatteryResult> getBattery(hid_device* device_handle) override
+    {
+        const auto start = std::chrono::steady_clock::now();
+
+        auto link = query(device_handle, OP_LINK);
+        if (!link) {
+            return link.error();
+        }
+        if ((*link)[PARAM_INDEX] != LINK_CONNECTED) {
+            return DeviceError::deviceOffline("Headset not connected");
+        }
+
+        auto battery = query(device_handle, OP_BATTERY);
+        if (!battery) {
+            return battery.error();
+        }
+        const int level = (*battery)[PARAM_INDEX];
+        if (level > 100) {
+            return DeviceError::deviceOffline("Headset not connected");
+        }
+        const int voltage = ((*battery)[PARAM_INDEX + 1] << 8) | (*battery)[PARAM_INDEX + 2];
+
+        auto charging = query(device_handle, OP_CHARGING);
+        if (!charging) {
+            return charging.error();
+        }
+
+        return BatteryResult {
+            .level_percent  = level,
+            .status         = (*charging)[PARAM_INDEX] == CHARGING_OFF ? BATTERY_AVAILABLE : BATTERY_CHARGING,
+            .voltage_mv     = voltage,
+            .raw_data       = std::vector<uint8_t> { battery->begin(), battery->end() },
+            .query_duration = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start)
         };
     }
 
@@ -159,6 +212,31 @@ public:
     }
 
 private:
+    Result<std::array<uint8_t, MSG_SIZE>> query(hid_device* device_handle, uint8_t opcode) const
+    {
+        auto request          = makeRequest(opcode, {});
+        request[ACCESS_INDEX] = ACCESS_READ;
+        if (auto result = writeHID(device_handle, request); !result) {
+            return result.error();
+        }
+
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(TIMEOUT_MS);
+        while (true) {
+            const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
+            std::array<uint8_t, MSG_SIZE> response {};
+            auto read = left > 0 ? readHIDTimeout(device_handle, response, static_cast<int>(left)) : Result<size_t> { DeviceError::timeout() };
+            if (!read && read.error().code == DeviceError::Code::Timeout) {
+                return DeviceError::timeout("No reply from the dongle; on Linux, see the usbcore quirk 03f0:02cc:r");
+            }
+            if (!read) {
+                return read.error();
+            }
+            if (*read > PARAM_INDEX && response[0] == REPORT_ID && response[ACCESS_INDEX] == ACCESS_READ && response[OPCODE_INDEX] == opcode) {
+                return response;
+            }
+        }
+    }
+
     Result<void> writeCommand(hid_device* device_handle, uint8_t opcode, std::initializer_list<uint8_t> params) const
     {
         auto request = makeRequest(opcode, params);
