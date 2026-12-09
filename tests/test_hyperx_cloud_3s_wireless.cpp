@@ -166,6 +166,7 @@ void testCloud3SBatteryTruncated()
     auto truncated = reply(0x06, { 0x61, 0x10, 0x53 });
     truncated.resize(7);
     hid.reads.push_back(truncated);
+    hid.reads.push_back(reply(0x48, { 0x00 }));
     auto result = device.getBattery(nullptr);
     CLOUD3S_ASSERT(result.hasError(), "a battery reply without the voltage must not be used");
 }
