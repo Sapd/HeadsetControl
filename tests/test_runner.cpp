@@ -29,6 +29,7 @@ void runAllProtocolTests();
 void runAllSteelSeriesSidetoneTests();
 void runAllHyperXCloudAlpha2WirelessTests();
 void runAllHyperXCloudAlphaSTests();
+void runAllHyperXCloud3SWirelessTests();
 void runAllSonyPulse3DTests();
 void runAllSennheiserGSP370Tests();
 void runAllEposH3ProHybridTests();
@@ -83,6 +84,7 @@ int main()
 
         headsetcontrol::testing::runAllHyperXCloudAlpha2WirelessTests();
         headsetcontrol::testing::runAllHyperXCloudAlphaSTests();
+        headsetcontrol::testing::runAllHyperXCloud3SWirelessTests();
 
         headsetcontrol::testing::runAllSonyPulse3DTests();
         headsetcontrol::testing::runAllSennheiserGSP370Tests();
