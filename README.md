@@ -195,7 +195,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 | ROCCAT Elo 7.1 Air | All |   |   |   | x | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | ROCCAT Elo 7.1 USB | All |   |   |   | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | Audeze Maxwell | All | x | x |   |   | x | x | x |   | x | x |   |   |   | x |   |   | x | x |   |   |   |   | x |   |   |
-| Audeze Maxwell 2 | All | x | x |   |   | x | x | x |   | x |   |   |   |   |   |   |   | x | x |   |   |   |   | x |   |   |
+| Audeze Maxwell 2 | All | x | x |   |   | x | x | x |   | r |   |   |   |   |   |   |   | r | x |   |   |   |   | x |   |   |
 | Lenovo Wireless VoIP Headset | All | x | x |   |   | x |   | x | x | x |   |   | x |   | x |   |   |   |   |   |   |   |   |   |   |   |
 | Plantronics Voyager 8200 UC (BT600) | L/W | x | x |   | x |   |   | x |   |   |   |   |   |   | x |   |   |   |   |   |   |   |   |   |   |   |
 | Poly Voyager Focus 2 (BT700) | L/W | x | x |   | x |   |   | x |   |   |   |   |   |   | x |   |   |   |   |   |   |   |   |   |   |   |
@@ -214,7 +214,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 | MCHOSE V9 Pro Wireless | L/W |   | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | Razer BlackShark V2 Pro (PlayStation) | All |   | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | Moondrop GM01 Pro | L |   | x |   | x |   |   | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| HeadsetControl Test device | All | r | x | x | x | x | x | x | x | x | x | x | x | x | x | x | x | x | x | x | x | x | x | x | r | x |
+| HeadsetControl Test device | All | r | x | x | x | x | x | x | x | r | x | x | x | x | x | x | x | r | x | x | x | x | x | x | r | x |
 
 **Platform:** All = Linux, macOS, Windows | L/M = Linux and macOS only | L/W = Linux and Windows only | L = Linux only
 

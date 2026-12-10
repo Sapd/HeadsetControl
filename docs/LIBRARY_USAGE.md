@@ -28,7 +28,7 @@ headsetcontrol -o env
 {
   "name": "HeadsetControl",
   "version": "3.0.0",
-  "api_version": "1.9",
+  "api_version": "1.10",
   "device_count": 1,
   "devices": [
     {
@@ -371,6 +371,13 @@ if (headset.canRead(CAP_HEADSET_VOLUME)) {
 if (headset.supports(CAP_EQUALIZER_PRESET)) {
     headset.setEqualizerPreset(2);  // Preset #2
 
+    // The active preset, on devices that can read it back
+    if (headset.canRead(CAP_EQUALIZER_PRESET)) {
+        if (auto active = headset.getEqualizerPreset()) {
+            std::cout << "Active preset: " << (int)active->preset << "\n";
+        }
+    }
+
     int presetCount = headset.getEqualizerPresetsCount();
 
     if (auto presets = headset.getEqualizerPresets()) {
@@ -421,6 +428,13 @@ if (headset.supports(CAP_MICROPHONE_MUTE_LED_BRIGHTNESS)) {
 // Noise filter (0 = off, 1 = low, 2 = high)
 if (headset.supports(CAP_NOISE_FILTER)) {
     headset.setNoiseFilter(1);
+
+    // The current level, on devices that can read it back
+    if (headset.canRead(CAP_NOISE_FILTER)) {
+        if (auto filter = headset.getNoiseFilter()) {
+            std::cout << "Noise filter: " << (int)filter->level << "\n";
+        }
+    }
 }
 
 // Rotate-to-mute
@@ -806,6 +820,12 @@ hsc_set_inactive_time(headset, 30, &time_result);
 // Equalizer preset
 hsc_set_equalizer_preset(headset, 2);
 
+// The active preset, on devices that can read it back
+uint8_t active_preset;
+if (hsc_get_readable_capabilities(headset) & (1 << HSC_CAP_EQUALIZER_PRESET)) {
+    hsc_get_equalizer_preset(headset, &active_preset);
+}
+
 // Custom EQ
 float bands[] = { 0.0f, 2.0f, 4.0f, 2.0f, 0.0f, -2.0f };
 hsc_set_equalizer(headset, bands, 6);
@@ -841,6 +861,12 @@ hsc_set_mic_volume(headset, 100);
 
 // Mic noise filter (0 = off, 1 = low, 2 = high)
 hsc_set_noise_filter(headset, 1);
+
+// The current level, on devices that can read it back
+uint8_t noise_filter;
+if (hsc_get_readable_capabilities(headset) & (1 << HSC_CAP_NOISE_FILTER)) {
+    hsc_get_noise_filter(headset, &noise_filter);
+}
 
 // Voice prompts
 hsc_set_voice_prompts(headset, false);

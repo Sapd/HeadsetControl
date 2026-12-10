@@ -553,7 +553,7 @@ void testCliHeadsetVolumeOutputs()
     std::string env = exec((base + "env 2>&1").c_str());
     ASSERT_CONTAINS(env, "DEVICE_0_HEADSET_VOLUME_LEVEL=77", "ENV should have normalized level");
     ASSERT_CONTAINS(env, "DEVICE_0_HEADSET_VOLUME_DEVICE_LEVEL=15", "ENV should have native level");
-    ASSERT_CONTAINS(env, "DEVICE_0_READABLE_CAPABILITIES_AMOUNT=2", "ENV should count readable capabilities");
+    ASSERT_CONTAINS(env, "DEVICE_0_READABLE_CAPABILITIES_AMOUNT=4", "ENV should count readable capabilities");
 
     std::string standard = exec(HEADSETCONTROL_EXE " --test-device -d 0xf00b:0xa00c --volume 2>&1");
     ASSERT_CONTAINS(standard, "Headset volume: 77 (device level 15)",
@@ -584,6 +584,59 @@ void testCliHeadsetVolumeOutputs()
     ASSERT_CONTAINS(write_only_env, "DEVICE_0_READABLE_CAPABILITIES_AMOUNT=1", "only sidetone should be listed as readable");
 
     std::cout << "    OK headset volume outputs" << std::endl;
+}
+
+void testCliSettingReadBackOutputs()
+{
+    std::cout << "  Testing equalizer preset and noise filter read-back in all output formats..." << std::endl;
+
+    // -d keeps the set requests below away from any real headset that is connected
+    const std::string base = HEADSETCONTROL_EXE " --test-device -d 0xf00b:0xa00c -p --noise-filter -o ";
+
+    std::string json = exec((base + "json 2>&1").c_str());
+    ASSERT_CONTAINS(json, "\"equalizer_preset\": 2", "JSON should have the equalizer preset");
+    ASSERT_CONTAINS(json, "\"noise_filter\": 1", "JSON should have the noise filter level");
+    ASSERT_CONTAINS(json, "\"CAP_EQUALIZER_PRESET\"", "JSON should list the equalizer preset as readable");
+    ASSERT_CONTAINS(json, "\"CAP_NOISE_FILTER\"", "JSON should list the noise filter as readable");
+
+    std::string yaml = exec((base + "yaml 2>&1").c_str());
+    ASSERT_CONTAINS(yaml, "equalizer_preset: 2", "YAML should have the equalizer preset");
+    ASSERT_CONTAINS(yaml, "noise_filter: 1", "YAML should have the noise filter level");
+
+    std::string env = exec((base + "env 2>&1").c_str());
+    ASSERT_CONTAINS(env, "DEVICE_0_EQUALIZER_PRESET_ACTIVE=2", "ENV should have the equalizer preset");
+    ASSERT_CONTAINS(env, "DEVICE_0_NOISE_FILTER=1", "ENV should have the noise filter level");
+
+    std::string standard = exec(HEADSETCONTROL_EXE " --test-device -d 0xf00b:0xa00c -p --noise-filter 2>&1");
+    ASSERT_CONTAINS(standard, "Equalizer preset: 2", "-p without a value should query");
+    ASSERT_CONTAINS(standard, "Noise filter: 1", "--noise-filter without a value should query");
+
+    std::string short_preset = exec(HEADSETCONTROL_EXE " --test-device -d 0xf00b:0xa00c -p -c 2>&1");
+    ASSERT_CONTAINS(short_preset, "2", "short output should print the equalizer preset");
+
+    std::string set = exec(HEADSETCONTROL_EXE " --test-device -d 0xf00b:0xa00c -p 3 --noise-filter 0 2>&1");
+    ASSERT_CONTAINS(set, "Successfully set equalizer preset!", "-p with a value should set");
+    ASSERT_CONTAINS(set, "Successfully set microphone noise filter!", "--noise-filter with a value should set");
+
+    std::string set_json = exec(HEADSETCONTROL_EXE " --test-device -d 0xf00b:0xa00c -p 3 -o json 2>&1");
+    ASSERT_NOT_CONTAINS(set_json, "\"equalizer_preset\":", "a set should not also read the preset back");
+
+    std::string query = exec(HEADSETCONTROL_EXE " --test-device -d 0xf00b:0xa00c -o json 2>&1");
+    ASSERT_CONTAINS(query, "\"equalizer_preset\": 2", "a pure query should read the equalizer preset");
+    ASSERT_CONTAINS(query, "\"noise_filter\": 1", "a pure query should read the noise filter level");
+
+    std::string write_only = exec(HEADSETCONTROL_EXE " --test-device 6 -d 0xf00b:0xa00c -p --noise-filter 2>&1");
+    ASSERT_CONTAINS(write_only, "can't read back equalizer-preset", "a write-only equalizer preset should say so");
+    ASSERT_CONTAINS(write_only, "can't read back noise-filter", "a write-only noise filter should say so");
+
+    std::string write_only_query = exec(HEADSETCONTROL_EXE " --test-device 6 -d 0xf00b:0xa00c -o json 2>&1");
+    ASSERT_NOT_CONTAINS(write_only_query, "\"equalizer_preset\":", "a pure query should skip an unreadable preset");
+    ASSERT_NOT_CONTAINS(write_only_query, "\"noise_filter\":", "a pure query should skip an unreadable noise filter");
+
+    std::string failing = exec(HEADSETCONTROL_EXE " --test-device 1 -d 0xf00b:0xa00c -p -o json 2>&1");
+    ASSERT_CONTAINS(failing, "\"equalizer preset\":", "a failed read should be reported as an error");
+
+    std::cout << "    OK equalizer preset and noise filter outputs" << std::endl;
 }
 
 void testCliLightColorOutputs()
@@ -772,6 +825,7 @@ void runAllCliOutputTests()
     runTest("Sidetone Status Outputs", testCliSidetoneStatusOutputs);
     runTest("Mic Status Outputs", testCliMicStatusOutputs);
     runTest("Headset Volume Outputs", testCliHeadsetVolumeOutputs);
+    runTest("Setting Read-Back Outputs", testCliSettingReadBackOutputs);
     runTest("Light Color Outputs", testCliLightColorOutputs);
 
     std::cout << "\n=== Short Output Tests ===" << std::endl;

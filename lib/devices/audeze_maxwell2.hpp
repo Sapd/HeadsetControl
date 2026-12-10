@@ -47,6 +47,11 @@ public:
             | B(CAP_NOISE_FILTER) | B(CAP_SIDETONE_STATUS) | B(CAP_MICROPHONE_MUTE_STATUS);
     }
 
+    constexpr int getReadableCapabilities() const override
+    {
+        return B(CAP_EQUALIZER_PRESET) | B(CAP_NOISE_FILTER);
+    }
+
     constexpr capability_detail getCapabilityDetail([[maybe_unused]] enum capabilities cap) const override
     {
         return { .usagepage = 0xff13, .usageid = 0x1, .interface_id = 5 };

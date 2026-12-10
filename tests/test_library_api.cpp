@@ -292,6 +292,9 @@ void testCNullHandling()
     ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_set_headset_volume(nullptr, 64, nullptr), "set_headset_volume(null) should fail");
     hsc_headset_volume_t headset_volume;
     ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_get_headset_volume(nullptr, &headset_volume), "get_headset_volume(null) should fail");
+    uint8_t setting = 0;
+    ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_get_equalizer_preset(nullptr, &setting), "get_equalizer_preset(null) should fail");
+    ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_get_noise_filter(nullptr, &setting), "get_noise_filter(null) should fail");
     ASSERT_EQ(0, hsc_get_readable_capabilities(nullptr), "get_readable_capabilities(null) should be 0");
 
     ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_set_light_color(nullptr, 0, 0, 0), "set_light_color(null) should fail");
@@ -372,8 +375,9 @@ void testCppTestDeviceMode()
 
             ASSERT_TRUE(headset.canRead(CAP_HEADSET_VOLUME), "Test device should read back headset volume");
             ASSERT_FALSE(headset.canRead(CAP_LIGHTS), "Test device can't read back lights");
-            ASSERT_EQ(B(CAP_SIDETONE) | B(CAP_HEADSET_VOLUME), headset.readableCapabilitiesMask(),
-                "Readable mask should be sidetone and headset volume");
+            ASSERT_EQ(B(CAP_SIDETONE) | B(CAP_HEADSET_VOLUME) | B(CAP_EQUALIZER_PRESET) | B(CAP_NOISE_FILTER),
+                headset.readableCapabilitiesMask(),
+                "Readable mask should be sidetone, headset volume, equalizer preset and noise filter");
 
             auto volume_read = headset.getHeadsetVolume();
             ASSERT_TRUE(volume_read.hasValue(), "Headset volume read should return success");
@@ -390,7 +394,29 @@ void testCppTestDeviceMode()
             ASSERT_TRUE(volume_write_only.hasError(), "Profile 6 headset volume read should fail");
             ASSERT_TRUE(volume_write_only.error().code == DeviceError::Code::NotSupported,
                 "Profile 6 headset volume read should be not supported");
+
+            ASSERT_FALSE(headset.canRead(CAP_EQUALIZER_PRESET), "Profile 6 can't read back the equalizer preset");
+            auto preset_write_only = headset.getEqualizerPreset();
+            ASSERT_TRUE(preset_write_only.hasError()
+                    && preset_write_only.error().code == DeviceError::Code::NotSupported,
+                "Profile 6 equalizer preset read should be not supported");
+            ASSERT_FALSE(headset.canRead(CAP_NOISE_FILTER), "Profile 6 can't read back the noise filter");
+            auto noise_filter_write_only = headset.getNoiseFilter();
+            ASSERT_TRUE(noise_filter_write_only.hasError()
+                    && noise_filter_write_only.error().code == DeviceError::Code::NotSupported,
+                "Profile 6 noise filter read should be not supported");
             headsetcontrol::setTestProfile(0);
+
+            // Equalizer preset and noise filter read-back
+            ASSERT_TRUE(headset.canRead(CAP_EQUALIZER_PRESET), "Test device should read back the equalizer preset");
+            auto preset_read = headset.getEqualizerPreset();
+            ASSERT_TRUE(preset_read.hasValue(), "Equalizer preset read should return success");
+            ASSERT_EQ(2, preset_read->preset, "Equalizer preset read should be 2");
+
+            ASSERT_TRUE(headset.canRead(CAP_NOISE_FILTER), "Test device should read back the noise filter");
+            auto noise_filter_read = headset.getNoiseFilter();
+            ASSERT_TRUE(noise_filter_read.hasValue(), "Noise filter read should return success");
+            ASSERT_EQ(1, noise_filter_read->level, "Noise filter read should be 1");
 
             // The normalised 0-128 setters are reachable without the CLI's parsing,
             // so they have to reject out-of-range levels instead of letting the
@@ -588,6 +614,20 @@ void testCTestDeviceMode()
             ASSERT_EQ(77, volume.volume, "Headset volume read should be 77");
             ASSERT_EQ(15, volume.device_volume, "Native volume read should be 15");
             ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_get_headset_volume(headsets[i], NULL), "Headset volume read with NULL should fail");
+
+            uint8_t preset = 0;
+            ASSERT_TRUE((hsc_get_readable_capabilities(headsets[i]) & (1 << HSC_CAP_EQUALIZER_PRESET)) != 0,
+                "Equalizer preset should be readable");
+            ASSERT_EQ(HSC_RESULT_OK, hsc_get_equalizer_preset(headsets[i], &preset), "Equalizer preset read should succeed");
+            ASSERT_EQ(2, preset, "Equalizer preset read should be 2");
+            ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_get_equalizer_preset(headsets[i], NULL), "Equalizer preset read with NULL should fail");
+
+            uint8_t noise_filter = 0;
+            ASSERT_TRUE((hsc_get_readable_capabilities(headsets[i]) & (1 << HSC_CAP_NOISE_FILTER)) != 0,
+                "Noise filter should be readable");
+            ASSERT_EQ(HSC_RESULT_OK, hsc_get_noise_filter(headsets[i], &noise_filter), "Noise filter read should succeed");
+            ASSERT_EQ(1, noise_filter, "Noise filter read should be 1");
+            ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_get_noise_filter(headsets[i], NULL), "Noise filter read with NULL should fail");
             ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_set_sidetone(headsets[i], 255, NULL), "Sidetone 255 should be rejected");
             ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_set_mic_volume(headsets[i], 200), "Microphone volume 200 should be rejected");
 
