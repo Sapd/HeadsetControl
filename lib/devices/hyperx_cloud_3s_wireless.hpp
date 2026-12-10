@@ -2,11 +2,15 @@
 
 #include "../result_types.hpp"
 #include "hid_device.hpp"
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <initializer_list>
+#include <optional>
 #include <string_view>
+#include <vector>
 
 using namespace std::string_view_literals;
 
@@ -27,7 +31,7 @@ namespace headsetcontrol {
  * byte 6:
  *   02                         link: 02 headset connected, 00 headset off
  *   06                         battery: percent, then voltage in mV (u16 BE); ff when off
- *   48                         charging: 00 discharging, 01 charging, 02 full (not seen yet)
+ *   48                         charging: 00 discharging, 01 charging; other values not seen yet
  *   0d <on>                    mic monitoring on (01) or off (00)
  *   4a <seconds, u16 BE>       auto power-off delay; 0x7ac0 is what NGENUITY sends for "never"
  *   5f <band> <gain, s16 BE>   one equalizer band, gain in hundredths of a dB; the report for

@@ -134,6 +134,34 @@ void testCloud3SBatteryCharging()
     CLOUD3S_ASSERT(result->status == BATTERY_CHARGING, "charge state 1 is charging");
     CLOUD3S_ASSERT(result->level_percent == 97, "level is still reported while charging");
     CLOUD3S_ASSERT(result->voltage_mv == 4109, "voltage while charging");
+
+    // Only 01 has been seen while charging; any other value is reported as not charging
+    Cloud3SMockHID other_hid;
+    TestableCloud3S other(other_hid);
+    other_hid.reads.push_back(reply(0x02, { 0x02 }));
+    other_hid.reads.push_back(reply(0x06, { 0x64, 0x10, 0x53 }));
+    other_hid.reads.push_back(reply(0x48, { 0x02 }));
+    auto other_result = other.getBattery(nullptr);
+    CLOUD3S_ASSERT(other_result.hasValue() && other_result->status == BATTERY_AVAILABLE, "charge state 2 is not reported as charging");
+}
+
+void testCloud3SSkipsOtherReports()
+{
+    Cloud3SMockHID hid;
+    TestableCloud3S device(hid);
+    hid.reads.push_back(reply(0x02, { 0x02 }));
+    auto other_report = reply(0x06, { 0x10, 0x10, 0x00 });
+    other_report[0]   = 0x0d; // another report ID that happens to carry 06 at the opcode position
+    hid.reads.push_back(other_report);
+    auto write_echo = reply(0x06, { 0x20, 0x10, 0x00 });
+    write_echo[3]   = 0x00; // write, not a read reply
+    hid.reads.push_back(write_echo);
+    hid.reads.push_back(reply(0x06, { 0x61, 0x10, 0x53 }));
+    hid.reads.push_back(reply(0x48, { 0x00 }));
+
+    auto result = device.getBattery(nullptr);
+    CLOUD3S_ASSERT(result.hasValue(), "battery after unrelated reports");
+    CLOUD3S_ASSERT(result->level_percent == 97, "other report IDs and write reports are skipped");
 }
 
 void testCloud3SHeadsetOff()
@@ -225,6 +253,19 @@ void testCloud3SEqualizer()
     EqualizerSettings too_loud { std::vector<float>(10, 12.5f) };
     CLOUD3S_ASSERT(bad.setEqualizer(nullptr, too_loud).hasError(), "gain above 12 dB is rejected");
     CLOUD3S_ASSERT(bad_hid.writes.empty(), "nothing is sent for invalid gains");
+
+    EqualizerSettings too_quiet { std::vector<float>(10, -12.5f) };
+    auto quiet_result = bad.setEqualizer(nullptr, too_quiet);
+    CLOUD3S_ASSERT(quiet_result.hasError() && quiet_result.error().code == DeviceError::Code::InvalidParameter, "gain below -12 dB is rejected");
+
+    EqualizerSettings nine { std::vector<float>(9, 0.0f) };
+    auto nine_result = bad.setEqualizer(nullptr, nine);
+    CLOUD3S_ASSERT(nine_result.hasError() && nine_result.error().code == DeviceError::Code::InvalidParameter, "9 bands are rejected");
+
+    EqualizerSettings eleven { std::vector<float>(11, 0.0f) };
+    auto eleven_result = bad.setEqualizer(nullptr, eleven);
+    CLOUD3S_ASSERT(eleven_result.hasError() && eleven_result.error().code == DeviceError::Code::InvalidParameter, "11 bands are rejected");
+    CLOUD3S_ASSERT(bad_hid.writes.empty(), "nothing is sent for a wrong band count or gain");
 }
 
 void runAllHyperXCloud3SWirelessTests()
@@ -232,6 +273,7 @@ void runAllHyperXCloud3SWirelessTests()
     std::cout << "\n=== HyperX Cloud III S Wireless Tests ===" << std::endl;
     testCloud3SBattery();
     testCloud3SBatteryCharging();
+    testCloud3SSkipsOtherReports();
     testCloud3SHeadsetOff();
     testCloud3SBatteryTruncated();
     testCloud3SNoReply();
