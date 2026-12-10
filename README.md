@@ -191,6 +191,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 | HyperX Cloud II Wireless | All |   | x |   |   | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | HyperX Cloud II Wireless (Kingston) | All | x | x |   |   | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | HyperX Cloud 3 | All | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
+| HyperX Cloud III S Wireless | All | x | x |   |   | x |   |   |   |   | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | ROCCAT Elo 7.1 Air | All |   |   |   | x | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | ROCCAT Elo 7.1 USB | All |   |   |   | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | Audeze Maxwell | All | x | x |   |   | x | x | x |   | x | x |   |   |   | x |   |   | x | x |   |   |   |   | x |   |   |
@@ -226,6 +227,8 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 > **Note:** Sennheiser GSP 370 - settings go over the dongle's USB serial port, so install the udev rules from `headsetcontrol -u` for access without root. Sidetone is only audible while the microphone is in use, and its level cannot be read back.
 
 > **Note:** EPOS H3PRO Hybrid - works through its dongle or with the headset plugged in by cable. The headset reports its battery in steps of 20%. The microphone noise filter is either off (0) or on (1); the noise cancellation slider on the headset is separate and cannot be set.
+
+> **Note:** HyperX Cloud III S Wireless - on Linux, the dongle stops passing the headset's replies on after its first enumeration, so `-b` times out while settings still work. Set the usbcore quirk with `echo 03f0:02cc:r | sudo tee /sys/module/usbcore/parameters/quirks` (Linux 7.2 or later; `usbcore.quirks=03f0:02cc:r` on the kernel command line to keep it), then unplug the dongle and plug it back in. Sidetone is on or off: any level above 0 turns it on.
 
 ## Usage
 
