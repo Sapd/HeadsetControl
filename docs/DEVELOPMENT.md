@@ -4,7 +4,7 @@ This guide covers contributing to HeadsetControl, adding new devices, and unders
 
 ## Requirements
 
-- **C++20 compiler** (GCC 10+, Clang 10+, MSVC 2019+)
+- **C++20 compiler** (GCC 13+, Clang 16+, Apple Clang 15+, MSVC 2019 16.10+)
 - **CMake** 3.12+
 - **HIDAPI** library
 - **clang-format 18** (for code formatting)
