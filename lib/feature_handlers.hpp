@@ -319,6 +319,13 @@ inline void FeatureHandlerRegistry::registerAllHandlers()
         return FeatureOutput::success(r->preset);
     });
 
+    registerHandler(CAP_EQUALIZER_PRESET, CAPABILITYTYPE_INFO, [](HIDDevice* dev, hid_device* h, const FeatureParam&) -> Result<FeatureOutput> {
+        auto r = dev->getEqualizerPreset(h);
+        if (r.hasError())
+            return r.error();
+        return FeatureOutput::success(r->preset);
+    });
+
     // CAP_EQUALIZER
     registerHandler(CAP_EQUALIZER, CAPABILITYTYPE_ACTION, [](HIDDevice* dev, hid_device* h, const FeatureParam& p) -> Result<FeatureOutput> {
         auto r = dev->setEqualizer(h, getEqualizer(p));
@@ -378,6 +385,13 @@ inline void FeatureHandlerRegistry::registerAllHandlers()
     // CAP_NOISE_FILTER
     registerHandler(CAP_NOISE_FILTER, CAPABILITYTYPE_ACTION, [](HIDDevice* dev, hid_device* h, const FeatureParam& p) -> Result<FeatureOutput> {
         auto r = dev->setNoiseFilter(h, detail::getUint8(p));
+        if (r.hasError())
+            return r.error();
+        return FeatureOutput::success(r->level);
+    });
+
+    registerHandler(CAP_NOISE_FILTER, CAPABILITYTYPE_INFO, [](HIDDevice* dev, hid_device* h, const FeatureParam&) -> Result<FeatureOutput> {
+        auto r = dev->getNoiseFilter(h);
         if (r.hasError())
             return r.error();
         return FeatureOutput::success(r->level);

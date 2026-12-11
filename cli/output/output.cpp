@@ -35,7 +35,9 @@ using namespace headsetcontrol::serializers;
 // 1.9: the capability list grew by CAP_LIGHT_COLOR, and action entries gained
 // an additive "color" field ("#rrggbb") for it, whose "value" packs 0xRRGGBB and
 // is reported even for black.
-constexpr std::string_view API_VERSION = "1.9";
+// 1.10: structured output gained the additive "equalizer_preset" and
+// "noise_filter" fields for devices that support reading them back.
+constexpr std::string_view API_VERSION = "1.10";
 constexpr std::string_view APP_NAME    = "HeadsetControl";
 
 // ============================================================================
@@ -110,6 +112,17 @@ void processHeadsetVolumeResult(const FeatureResult& result, DeviceData& dev)
     }
 }
 
+// A setting read back as a plain number (equalizer preset, noise filter)
+void processSettingResult(const FeatureResult& result, DeviceData& dev, capabilities cap, std::optional<int>& field)
+{
+    if (result.status == FEATURE_SUCCESS || result.status == FEATURE_INFO) {
+        field = result.value;
+    } else if (result.status == FEATURE_ERROR) {
+        dev.errors.emplace_back(capability_to_string(cap), result.message);
+        dev.status = STATUS_PARTIAL;
+    }
+}
+
 void processMicAttachmentStatusResult(const FeatureResult& result, DeviceData& dev)
 {
     if (result.status == FEATURE_SUCCESS || result.status == FEATURE_INFO) {
@@ -170,6 +183,10 @@ void processFeatureRequest(const FeatureRequest& req, DeviceData& dev, std::stri
         processMicMuteStatusResult(req.result, dev);
     } else if (req.cap == CAP_HEADSET_VOLUME && req.type == CAPABILITYTYPE_INFO) {
         processHeadsetVolumeResult(req.result, dev);
+    } else if (req.cap == CAP_EQUALIZER_PRESET && req.type == CAPABILITYTYPE_INFO) {
+        processSettingResult(req.result, dev, CAP_EQUALIZER_PRESET, dev.equalizer_preset);
+    } else if (req.cap == CAP_NOISE_FILTER && req.type == CAPABILITYTYPE_INFO) {
+        processSettingResult(req.result, dev, CAP_NOISE_FILTER, dev.noise_filter);
     } else if (req.type == CAPABILITYTYPE_ACTION) {
         processActionResult(req, dev, device_name);
     }
@@ -379,6 +396,14 @@ void outputYaml(const OutputData& data)
                 dev.headset_volume->serialize(s);
             }
 
+            if (dev.equalizer_preset.has_value()) {
+                s.write("equalizer_preset", *dev.equalizer_preset);
+            }
+
+            if (dev.noise_filter.has_value()) {
+                s.write("noise_filter", *dev.noise_filter);
+            }
+
             if (dev.mic_attached.has_value()) {
                 s.write("mic_attached", *dev.mic_attached);
             }
@@ -519,6 +544,14 @@ void outputEnv(const OutputData& data)
             s.write(prefix + "_HEADSET_VOLUME_DEVICE_LEVEL", dev.headset_volume->device_level);
         }
 
+        if (dev.equalizer_preset.has_value()) {
+            s.write(prefix + "_ACTIVE_EQUALIZER_PRESET", *dev.equalizer_preset);
+        }
+
+        if (dev.noise_filter.has_value()) {
+            s.write(prefix + "_NOISE_FILTER", *dev.noise_filter);
+        }
+
         if (dev.mic_attached.has_value()) {
             s.write(prefix + "_MIC_ATTACHED", *dev.mic_attached ? 1 : 0);
         }
@@ -613,6 +646,16 @@ void outputStandard(const OutputData& data, bool print_capabilities)
             outputted = true;
         }
 
+        if (dev.equalizer_preset.has_value()) {
+            s.println("Equalizer preset: {}", *dev.equalizer_preset);
+            outputted = true;
+        }
+
+        if (dev.noise_filter.has_value()) {
+            s.println("Noise filter: {}", *dev.noise_filter);
+            outputted = true;
+        }
+
         if (dev.mic_attached.has_value()) {
             s.println("Mic: {}", *dev.mic_attached ? "attached" : "detached");
             outputted = true;
@@ -701,6 +744,10 @@ void outputShort(const OutputData& data, bool print_capabilities)
             s.printValue(dev.sidetone->level);
         } else if (dev.headset_volume.has_value()) {
             s.printValue(dev.headset_volume->level);
+        } else if (dev.equalizer_preset.has_value()) {
+            s.printValue(*dev.equalizer_preset);
+        } else if (dev.noise_filter.has_value()) {
+            s.printValue(*dev.noise_filter);
         }
     }
 
