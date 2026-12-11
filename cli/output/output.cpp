@@ -545,7 +545,7 @@ void outputEnv(const OutputData& data)
         }
 
         if (dev.equalizer_preset.has_value()) {
-            s.write(prefix + "_EQUALIZER_PRESET_ACTIVE", *dev.equalizer_preset);
+            s.write(prefix + "_ACTIVE_EQUALIZER_PRESET", *dev.equalizer_preset);
         }
 
         if (dev.noise_filter.has_value()) {

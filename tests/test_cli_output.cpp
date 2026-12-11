@@ -604,7 +604,8 @@ void testCliSettingReadBackOutputs()
     ASSERT_CONTAINS(yaml, "noise_filter: 1", "YAML should have the noise filter level");
 
     std::string env = exec((base + "env 2>&1").c_str());
-    ASSERT_CONTAINS(env, "DEVICE_0_EQUALIZER_PRESET_ACTIVE=2", "ENV should have the equalizer preset");
+    ASSERT_CONTAINS(env, "DEVICE_0_ACTIVE_EQUALIZER_PRESET=2", "ENV should have the equalizer preset");
+    ASSERT_NOT_CONTAINS(env, "DEVICE_0_EQUALIZER_PRESET_ACTIVE", "the active preset must not share the preset curves' EQUALIZER_PRESET_ prefix");
     ASSERT_CONTAINS(env, "DEVICE_0_NOISE_FILTER=1", "ENV should have the noise filter level");
 
     std::string standard = exec(HEADSETCONTROL_EXE " --test-device -d 0xf00b:0xa00c -p --noise-filter 2>&1");
