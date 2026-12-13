@@ -4,8 +4,15 @@
 #include "hid_device.hpp"
 #include "hidapi.h"
 #include "result_types.hpp"
+#include <algorithm>
+#include <array>
+#include <chrono>
 #include <cstdint>
+#include <format>
+#include <span>
+#include <string>
 #include <thread>
+#include <vector>
 
 using namespace std::string_view_literals;
 

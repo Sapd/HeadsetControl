@@ -5,11 +5,14 @@
 #include "hid_interface.hpp"
 #include "result_types.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <iostream>
 #include <span>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace headsetcontrol::testing {
