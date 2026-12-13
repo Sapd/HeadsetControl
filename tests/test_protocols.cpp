@@ -3021,6 +3021,59 @@ void testAudezeMaxwellCustomEq()
     ASSERT_TRUE(other_model.setEqualizer(nullptr, EqualizerSettings {}).hasError(), "Maxwell 2 does not inherit the writer");
 }
 
+void testAudezeMaxwellSettingsReadBack()
+{
+    std::cout << "  Testing Audeze Maxwell equalizer preset and noise filter read-back..." << std::endl;
+
+    // Captured on a Maxwell 2 (3329:4b29) with preset 1 ("Audeze") and the noise filter on high
+    TestableAudezeMaxwell device;
+    device.hid.replies.emplace_back(maxwellReport({ 0x05, 0x5B, 0x06, 0x00, 0x01, 0x09, 0x00, 0x00, 0x00, 0x01 }));
+    device.hid.replies.emplace_back(maxwellReport({ 0x05, 0x5B, 0x06, 0x00, 0x01, 0x09, 0x24, 0x00, 0x00, 0x02 }));
+
+    auto preset = device.getEqualizerPreset(nullptr);
+    ASSERT_TRUE(preset.hasValue(), "Equalizer preset read should succeed");
+    ASSERT_EQ(0, static_cast<int>(preset->preset), "Stored preset 1 should read as preset 0");
+    ASSERT_EQ(10, static_cast<int>(preset->total_presets), "Maxwell has 10 presets");
+    ASSERT_TRUE((maxwellWritePrefix(device.hid.writes[0], 11) == std::vector<uint8_t> { 0x06, 0x08, 0x80, 0x05, 0x5A, 0x04, 0x00, 0x01, 0x09, 0x00, 0x00 }),
+        "Equalizer preset request should match the capture");
+
+    auto noise_filter = device.getNoiseFilter(nullptr);
+    ASSERT_TRUE(noise_filter.hasValue(), "Noise filter read should succeed");
+    ASSERT_EQ(2, static_cast<int>(noise_filter->level), "Noise filter should read as high");
+    ASSERT_TRUE((maxwellWritePrefix(device.hid.writes[1], 11) == std::vector<uint8_t> { 0x06, 0x08, 0x80, 0x05, 0x5A, 0x04, 0x00, 0x01, 0x09, 0x24, 0x00 }),
+        "Noise filter request should match the capture");
+
+    // Values outside the documented ranges are protocol errors, not presets or levels
+    TestableAudezeMaxwell unknown;
+    unknown.hid.replies.emplace_back(maxwellReport({ 0x05, 0x5B, 0x06, 0x00, 0x01, 0x09, 0x00, 0x00, 0x00, 0x00 }));
+    unknown.hid.replies.emplace_back(maxwellReport({ 0x05, 0x5B, 0x06, 0x00, 0x01, 0x09, 0x00, 0x00, 0x00, 0x0B }));
+    unknown.hid.replies.emplace_back(maxwellReport({ 0x05, 0x5B, 0x06, 0x00, 0x01, 0x09, 0x24, 0x00, 0x00, 0x03 }));
+    auto preset_zero = unknown.getEqualizerPreset(nullptr);
+    ASSERT_TRUE(preset_zero.hasError() && preset_zero.error().code == DeviceError::Code::ProtocolError,
+        "Stored preset 0 should be a protocol error");
+    auto preset_eleven = unknown.getEqualizerPreset(nullptr);
+    ASSERT_TRUE(preset_eleven.hasError() && preset_eleven.error().code == DeviceError::Code::ProtocolError,
+        "Stored preset 11 should be a protocol error");
+    auto level_three = unknown.getNoiseFilter(nullptr);
+    ASSERT_TRUE(level_three.hasError() && level_three.error().code == DeviceError::Code::ProtocolError,
+        "Noise filter level 3 should be a protocol error");
+
+    // A read the headset refuses (status byte not 00) is an error
+    TestableAudezeMaxwell refused;
+    refused.hid.replies.emplace_back(maxwellReport({ 0x05, 0x5B, 0x06, 0x00, 0x01, 0x09, 0x24, 0x00, 0x01, 0x02 }));
+    ASSERT_TRUE(refused.getNoiseFilter(nullptr).hasError(), "A refused noise filter read should fail");
+
+    // Read-back is only advertised where it was verified: the Maxwell 2
+    AudezeMaxwell2 maxwell2;
+    ASSERT_TRUE(maxwell2.canRead(CAP_EQUALIZER_PRESET), "Maxwell 2 reads the equalizer preset back");
+    ASSERT_TRUE(maxwell2.canRead(CAP_NOISE_FILTER), "Maxwell 2 reads the noise filter back");
+    AudezeMaxwell maxwell;
+    ASSERT_TRUE(!maxwell.canRead(CAP_EQUALIZER_PRESET), "Original Maxwell read-back is not verified");
+    ASSERT_TRUE(!maxwell.canRead(CAP_NOISE_FILTER), "Original Maxwell read-back is not verified");
+
+    std::cout << "    [OK] Audeze Maxwell settings read-back verified" << std::endl;
+}
+
 void testAudezeMaxwellEqFailures()
 {
     const EqualizerSettings flat(std::vector<float>(10, 0));
@@ -3187,6 +3240,7 @@ void runAllProtocolTests()
     runTest("Audeze Maxwell EQ Coefficients", testAudezeMaxwellEqCoefficients);
     runTest("Audeze Maxwell Custom EQ", testAudezeMaxwellCustomEq);
     runTest("Audeze Maxwell EQ Failures", testAudezeMaxwellEqFailures);
+    runTest("Audeze Maxwell Settings Read-Back", testAudezeMaxwellSettingsReadBack);
 
     std::cout << "\n=== Plantronics Protocol ===" << std::endl;
     runTest("Plantronics BT600 Battery Parsing", testPlantronicsBT600BatteryParsing);

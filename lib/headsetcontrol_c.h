@@ -460,6 +460,18 @@ HSC_API hsc_result_t hsc_get_headset_volume(hsc_headset_t headset, hsc_headset_v
 HSC_API hsc_result_t hsc_set_equalizer_preset(hsc_headset_t headset, uint8_t preset);
 
 /**
+ * @brief Read the active equalizer preset
+ *
+ * Only available when HSC_CAP_EQUALIZER_PRESET is set in
+ * hsc_get_readable_capabilities().
+ *
+ * @param headset Headset handle
+ * @param[out] preset Preset ID, as hsc_set_equalizer_preset() takes it
+ * @return HSC_RESULT_OK on success, negative error code on failure
+ */
+HSC_API hsc_result_t hsc_get_equalizer_preset(hsc_headset_t headset, uint8_t* preset);
+
+/**
  * @brief Set custom equalizer curve
  *
  * @param headset Headset handle
@@ -581,6 +593,18 @@ HSC_API hsc_result_t hsc_set_mic_mute_led_brightness(hsc_headset_t headset, uint
  * @return HSC_RESULT_OK on success, negative error code on failure
  */
 HSC_API hsc_result_t hsc_set_noise_filter(hsc_headset_t headset, uint8_t level);
+
+/**
+ * @brief Read the microphone noise filter level
+ *
+ * Only available when HSC_CAP_NOISE_FILTER is set in
+ * hsc_get_readable_capabilities().
+ *
+ * @param headset Headset handle
+ * @param[out] level 0 = off, 1 = low, 2 = high
+ * @return HSC_RESULT_OK on success, negative error code on failure
+ */
+HSC_API hsc_result_t hsc_get_noise_filter(hsc_headset_t headset, uint8_t* level);
 
 /**
  * @brief Set rotate-to-mute feature

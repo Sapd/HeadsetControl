@@ -213,6 +213,8 @@ struct Options {
     bool request_microphone_attachment_status = false;
     bool request_microphone_mute_status       = false;
     bool request_headset_volume               = false;
+    bool request_equalizer_preset             = false;
+    bool request_noise_filter                 = false;
 
     // Complex settings
     std::optional<EqualizerSettings> equalizer;
@@ -305,8 +307,36 @@ std::optional<cli::ParseError> configureParser(cli::ArgumentParser& parser, Opti
         .flag('m', "chatmix", opts.request_chatmix, "Get chat-mix level")
         .value('n', "notificate", opts.notification_sound, uint8_t(0), uint8_t(255), "Play notification sound", "SOUNDID")
         .toggle('r', "rotate-to-mute", opts.rotate_to_mute_enabled, "Toggle rotate to mute")
-        .value('p', "equalizer-preset", opts.equalizer_preset, uint8_t(0), uint8_t(255), "Set equalizer preset", "PRESET")
-        .long_value("noise-filter", opts.noise_filter, uint8_t(0), uint8_t(2), "Set microphone noise filter level", "LEVEL")
+        .custom('p', "equalizer-preset", cli::ArgRequirement::Optional, [&opts](std::optional<std::string_view> arg) -> std::optional<cli::ParseError> {
+                if (!arg || arg->empty()) {
+                    opts.equalizer_preset.reset();
+                    opts.request_equalizer_preset = true;
+                    return std::nullopt;
+                }
+
+                uint8_t preset {};
+                if (auto error = cli::parseInteger(*arg, preset, uint8_t(0), uint8_t(255), "equalizer-preset")) {
+                    return error;
+                }
+
+                opts.equalizer_preset = preset;
+                opts.request_equalizer_preset = false;
+                return std::nullopt; }, "Get the active equalizer preset, or select PRESET", "PRESET")
+        .long_custom("noise-filter", cli::ArgRequirement::Optional, [&opts](std::optional<std::string_view> arg) -> std::optional<cli::ParseError> {
+                if (!arg || arg->empty()) {
+                    opts.noise_filter.reset();
+                    opts.request_noise_filter = true;
+                    return std::nullopt;
+                }
+
+                uint8_t level {};
+                if (auto error = cli::parseInteger(*arg, level, uint8_t(0), uint8_t(2), "noise-filter")) {
+                    return error;
+                }
+
+                opts.noise_filter = level;
+                opts.request_noise_filter = false;
+                return std::nullopt; }, "Get the microphone noise filter level, or set it to LEVEL", "LEVEL")
         .long_value("anc", opts.anc_mode, uint8_t(0), uint8_t(2), "Set headphone ANC mode (0=off, 1=ANC, 2=ambient)", "MODE")
         .long_value("anc-startup-mode", opts.anc_startup_mode, uint8_t(0), uint8_t(3), "Set ANC mode at power-on (0=off, 1=NC, 2=ambient, 3=mode at power off)", "MODE")
         .long_custom("anc-button-modes", cli::ArgRequirement::Required, [&opts](std::optional<std::string_view> arg) -> std::optional<cli::ParseError> {
@@ -993,10 +1023,10 @@ namespace help {
             // Dynamic preset range based on device
             if (device_ && device_->getEqualizerPresetsCount() > 0) {
                 sections.back().add('p', "equalizer-preset",
-                    std::format("0-{}", device_->getEqualizerPresetsCount() - 1),
-                    "Select built-in EQ preset", CAP_EQUALIZER_PRESET);
+                    std::format("[0-{}]", device_->getEqualizerPresetsCount() - 1),
+                    "Get the active EQ preset or select a built-in one", CAP_EQUALIZER_PRESET);
             } else {
-                sections.back().add('p', "equalizer-preset", "N", "Select built-in EQ preset", CAP_EQUALIZER_PRESET);
+                sections.back().add('p', "equalizer-preset", "[N]", "Get the active EQ preset or select a built-in one", CAP_EQUALIZER_PRESET);
             }
 
             sections.back().add("parametric-equalizer", "BANDS", "Set parametric EQ bands", CAP_PARAMETRIC_EQUALIZER);
@@ -1007,7 +1037,7 @@ namespace help {
                 .add('r', "rotate-to-mute", getValueHint(CAP_ROTATE_TO_MUTE), "Mute when boom arm raised", CAP_ROTATE_TO_MUTE)
                 .add("microphone-mute-led-brightness", getValueHint(CAP_MICROPHONE_MUTE_LED_BRIGHTNESS), "Mute LED brightness", CAP_MICROPHONE_MUTE_LED_BRIGHTNESS)
                 .add("microphone-volume", getValueHint(CAP_MICROPHONE_VOLUME), "Microphone gain level", CAP_MICROPHONE_VOLUME)
-                .add("noise-filter", getValueHint(CAP_NOISE_FILTER), "Microphone noise filter level (0=off, 1=low, 2=high)", CAP_NOISE_FILTER)
+                .add("noise-filter", getValueHint(CAP_NOISE_FILTER), "Get or set microphone noise filter level (0=off, 1=low, 2=high)", CAP_NOISE_FILTER)
                 .add("microphone-attachment-status", "", "Show whether the boom mic is physically attached", CAP_MICROPHONE_ATTACHMENT_STATUS)
                 .add("microphone-mute-status", "", "Show whether the microphone is muted", CAP_MICROPHONE_MUTE_STATUS);
 
@@ -1192,6 +1222,7 @@ void initializeFeatureRequests(std::vector<DiscoveredDevice>& devices, const Opt
         { CAP_VOICE_PROMPTS, CAPABILITYTYPE_ACTION, g_feature_params.voice_prompts_val, opts.voice_prompts_enabled.has_value(), {} },
         { CAP_ROTATE_TO_MUTE, CAPABILITYTYPE_ACTION, g_feature_params.rotate_to_mute_val, opts.rotate_to_mute_enabled.has_value(), {} },
         { CAP_EQUALIZER_PRESET, CAPABILITYTYPE_ACTION, g_feature_params.equalizer_preset_val, opts.equalizer_preset.has_value(), {} },
+        { CAP_EQUALIZER_PRESET, CAPABILITYTYPE_INFO, std::monostate {}, opts.request_equalizer_preset, {} },
         { CAP_MICROPHONE_MUTE_LED_BRIGHTNESS, CAPABILITYTYPE_ACTION, g_feature_params.mic_led_val, opts.mic_mute_led_brightness.has_value(), {} },
         { CAP_MICROPHONE_VOLUME, CAPABILITYTYPE_ACTION, g_feature_params.mic_vol_val, opts.mic_volume.has_value(), {} },
         { CAP_EQUALIZER, CAPABILITYTYPE_ACTION, opts.equalizer.has_value() ? FeatureParam { g_feature_params.equalizer_settings } : FeatureParam { std::monostate {} }, opts.equalizer.has_value(), {} },
@@ -1200,6 +1231,7 @@ void initializeFeatureRequests(std::vector<DiscoveredDevice>& devices, const Opt
         { CAP_BT_WHEN_POWERED_ON, CAPABILITYTYPE_ACTION, g_feature_params.bt_power_val, opts.bt_when_powered_on.has_value(), {} },
         { CAP_BT_CALL_VOLUME, CAPABILITYTYPE_ACTION, g_feature_params.bt_call_vol_val, opts.bt_call_volume.has_value(), {} },
         { CAP_NOISE_FILTER, CAPABILITYTYPE_ACTION, g_feature_params.noise_filter_val, opts.noise_filter.has_value(), {} },
+        { CAP_NOISE_FILTER, CAPABILITYTYPE_INFO, std::monostate {}, opts.request_noise_filter, {} },
         { CAP_ANC, CAPABILITYTYPE_ACTION, g_feature_params.anc_mode_val, opts.anc_mode.has_value(), {} },
         { CAP_ANC_STARTUP_MODE, CAPABILITYTYPE_ACTION, g_feature_params.anc_startup_mode_val, opts.anc_startup_mode.has_value(), {} },
         { CAP_ANC_BUTTON_MODES, CAPABILITYTYPE_ACTION, opts.anc_button_modes.has_value() ? FeatureParam { g_feature_params.anc_button_modes } : FeatureParam { std::monostate {} }, opts.anc_button_modes.has_value(), {} },

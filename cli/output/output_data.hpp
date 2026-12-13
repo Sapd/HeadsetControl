@@ -228,6 +228,8 @@ struct DeviceData {
     std::optional<int> chatmix;
     std::optional<SidetoneData> sidetone;
     std::optional<HeadsetVolumeData> headset_volume;
+    std::optional<int> equalizer_preset; // active preset, as -p takes it
+    std::optional<int> noise_filter;
     std::optional<bool> mic_attached;
     std::optional<bool> mic_muted;
     std::optional<EqualizerData> equalizer;
@@ -293,6 +295,14 @@ struct DeviceData {
 
         if (headset_volume.has_value()) {
             headset_volume->serialize(s);
+        }
+
+        if (equalizer_preset.has_value()) {
+            s.write("equalizer_preset", *equalizer_preset);
+        }
+
+        if (noise_filter.has_value()) {
+            s.write("noise_filter", *noise_filter);
         }
 
         if (mic_attached.has_value()) {

@@ -85,13 +85,14 @@ public:
             return 0;
         }
 
-        // Profile 6 keeps CAP_HEADSET_VOLUME settable but not readable
+        // Profile 6 keeps CAP_HEADSET_VOLUME, CAP_EQUALIZER_PRESET and
+        // CAP_NOISE_FILTER settable but not readable
         if (test_profile == 6) {
             return B(CAP_SIDETONE);
         }
 
         // CAP_SIDETONE here also reports CAP_SIDETONE_STATUS
-        return B(CAP_SIDETONE) | B(CAP_HEADSET_VOLUME);
+        return B(CAP_SIDETONE) | B(CAP_HEADSET_VOLUME) | B(CAP_EQUALIZER_PRESET) | B(CAP_NOISE_FILTER);
     }
 
     std::optional<EqualizerInfo> getEqualizerInfo() const override
@@ -294,6 +295,15 @@ public:
         return NoiseFilterResult { .level = level };
     }
 
+    Result<NoiseFilterResult> getNoiseFilter([[maybe_unused]] hid_device* device_handle) override
+    {
+        if (test_profile == 1) {
+            return DeviceError::hidError("Test error condition");
+        }
+
+        return NoiseFilterResult { .level = 1 };
+    }
+
     Result<AncResult> setAnc([[maybe_unused]] hid_device* device_handle, uint8_t mode) override
     {
         if (test_profile == 1) {
@@ -405,6 +415,15 @@ public:
         }
 
         return EqualizerPresetResult { .preset = preset };
+    }
+
+    Result<EqualizerPresetResult> getEqualizerPreset([[maybe_unused]] hid_device* device_handle) override
+    {
+        if (test_profile == 1) {
+            return DeviceError::hidError("Test error condition");
+        }
+
+        return EqualizerPresetResult { .preset = 2, .total_presets = 4 };
     }
 
     Result<EqualizerResult> setEqualizer([[maybe_unused]] hid_device* device_handle, [[maybe_unused]] const EqualizerSettings& settings) override

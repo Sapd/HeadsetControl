@@ -462,6 +462,21 @@ hsc_result_t hsc_set_equalizer_preset(hsc_headset_t headset, uint8_t preset)
     return result ? HSC_RESULT_OK : toErrorCode(result.error());
 }
 
+hsc_result_t hsc_get_equalizer_preset(hsc_headset_t headset, uint8_t* preset)
+{
+    if (!headset || !preset) {
+        return HSC_RESULT_INVALID_PARAM;
+    }
+
+    auto result = static_cast<HeadsetWrapper*>(headset)->headset.getEqualizerPreset();
+    if (!result) {
+        return toErrorCode(result.error());
+    }
+
+    *preset = result->preset;
+    return HSC_RESULT_OK;
+}
+
 hsc_result_t hsc_set_equalizer(hsc_headset_t headset, const float* bands, int num_bands)
 {
     if (!headset || !bands || num_bands <= 0) {
@@ -658,6 +673,21 @@ hsc_result_t hsc_set_noise_filter(hsc_headset_t headset, uint8_t level)
 
     auto result = static_cast<HeadsetWrapper*>(headset)->headset.setNoiseFilter(level);
     return result ? HSC_RESULT_OK : toErrorCode(result.error());
+}
+
+hsc_result_t hsc_get_noise_filter(hsc_headset_t headset, uint8_t* level)
+{
+    if (!headset || !level) {
+        return HSC_RESULT_INVALID_PARAM;
+    }
+
+    auto result = static_cast<HeadsetWrapper*>(headset)->headset.getNoiseFilter();
+    if (!result) {
+        return toErrorCode(result.error());
+    }
+
+    *level = result->level;
+    return HSC_RESULT_OK;
 }
 
 hsc_result_t hsc_set_rotate_to_mute(hsc_headset_t headset, bool enabled)

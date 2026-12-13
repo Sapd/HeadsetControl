@@ -350,6 +350,17 @@ public:
     }
 
     /**
+     * @brief Read the active equalizer preset
+     *
+     * Only called for devices that list CAP_EQUALIZER_PRESET in
+     * getReadableCapabilities().
+     */
+    virtual Result<EqualizerPresetResult> getEqualizerPreset(hid_device* /*device_handle*/)
+    {
+        return DeviceError::notSupported("Device cannot read the equalizer preset");
+    }
+
+    /**
      * @brief Set custom equalizer settings
      */
     virtual Result<EqualizerResult> setEqualizer(hid_device* /*device_handle*/, const EqualizerSettings& /*settings*/)
@@ -411,6 +422,17 @@ public:
     virtual Result<NoiseFilterResult> setNoiseFilter(hid_device*, uint8_t /*level*/)
     {
         return DeviceError::notSupported("Device does not support mic noise filtering");
+    }
+
+    /**
+     * @brief Read the mic noise filter level
+     *
+     * Only called for devices that list CAP_NOISE_FILTER in
+     * getReadableCapabilities().
+     */
+    virtual Result<NoiseFilterResult> getNoiseFilter(hid_device* /*device_handle*/)
+    {
+        return DeviceError::notSupported("Device cannot read the mic noise filter level");
     }
 
     /**

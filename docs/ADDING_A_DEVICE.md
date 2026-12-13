@@ -401,7 +401,7 @@ return makeCapabilityDetail(0xffc0, 0x1, 3);
 | `CAP_CHATMIX_STATUS` | Info | Game/chat audio balance |
 | `CAP_VOICE_PROMPTS` | Action | Voice feedback toggle |
 | `CAP_ROTATE_TO_MUTE` | Action | Boom arm mute toggle |
-| `CAP_EQUALIZER_PRESET` | Action | Built-in EQ presets |
+| `CAP_EQUALIZER_PRESET` | Action | Built-in EQ presets; readable via `getEqualizerPreset()` |
 | `CAP_EQUALIZER` | Action | Custom EQ curve |
 | `CAP_PARAMETRIC_EQUALIZER` | Action | Parametric EQ bands |
 | `CAP_MICROPHONE_MUTE_LED_BRIGHTNESS` | Action | Mute LED brightness |
@@ -409,7 +409,7 @@ return makeCapabilityDetail(0xffc0, 0x1, 3);
 | `CAP_VOLUME_LIMITER` | Action | Volume limiter toggle |
 | `CAP_BT_WHEN_POWERED_ON` | Action | Bluetooth auto-connect |
 | `CAP_BT_CALL_VOLUME` | Action | Bluetooth call volume |
-| `CAP_NOISE_FILTER` | Action | Microphone noise filter |
+| `CAP_NOISE_FILTER` | Action | Microphone noise filter; readable via `getNoiseFilter()` |
 | `CAP_SIDETONE_STATUS` | Info | Current sidetone level (derived from `CAP_SIDETONE` in `getReadableCapabilities()`; don't list it in new devices) |
 | `CAP_ANC` | Action | Active noise cancellation mode |
 | `CAP_ANC_STARTUP_MODE` | Action | ANC mode used at power-on |

@@ -628,6 +628,20 @@ public:
         return EqualizerPresetResult { .preset = preset, .total_presets = EQUALIZER_PRESETS_COUNT };
     }
 
+    Result<EqualizerPresetResult> getEqualizerPreset(hid_device* device_handle) override
+    {
+        // The headset stores presets 1-10, the API numbers them 0-9
+        auto stored = readKey(device_handle, KEY_EQ_PRESET);
+        if (!stored) {
+            return stored.error();
+        }
+        if (*stored < 1 || *stored > EQUALIZER_PRESETS_COUNT) {
+            return DeviceError::protocolError(std::format("Maxwell reported unknown equalizer preset {}", *stored));
+        }
+
+        return EqualizerPresetResult { .preset = static_cast<uint8_t>(*stored - 1), .total_presets = EQUALIZER_PRESETS_COUNT };
+    }
+
     Result<NoiseFilterResult> setNoiseFilter(hid_device* device_handle, uint8_t level) override
     {
         // Three levels for the noise filter: high, low, and off (2, 1 and 0)
@@ -640,6 +654,19 @@ public:
         }
 
         return NoiseFilterResult { .level = level };
+    }
+
+    Result<NoiseFilterResult> getNoiseFilter(hid_device* device_handle) override
+    {
+        auto level = readKey(device_handle, KEY_NOISE_FILTER);
+        if (!level) {
+            return level.error();
+        }
+        if (*level > NOISE_FILTER_MAX) {
+            return DeviceError::protocolError(std::format("Maxwell reported unknown noise filter level {}", *level));
+        }
+
+        return NoiseFilterResult { .level = *level };
     }
 };
 

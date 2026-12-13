@@ -200,6 +200,13 @@ public:
     [[nodiscard]] Result<EqualizerPresetResult> setEqualizerPreset(uint8_t preset);
 
     /**
+     * @brief Read the active equalizer preset
+     *
+     * Only available when canRead(CAP_EQUALIZER_PRESET) is true.
+     */
+    [[nodiscard]] Result<EqualizerPresetResult> getEqualizerPreset();
+
+    /**
      * @brief Set custom equalizer curve
      * @param settings Equalizer band values
      */
@@ -253,6 +260,13 @@ public:
      * @param level 0 = off, 1 = low, 2 = high
      */
     [[nodiscard]] Result<NoiseFilterResult> setNoiseFilter(uint8_t level);
+
+    /**
+     * @brief Read the microphone noise filter level
+     *
+     * Only available when canRead(CAP_NOISE_FILTER) is true.
+     */
+    [[nodiscard]] Result<NoiseFilterResult> getNoiseFilter();
 
     /**
      * @brief Get microphone mute status

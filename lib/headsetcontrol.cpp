@@ -338,6 +338,14 @@ Result<EqualizerPresetResult> Headset::setEqualizerPreset(uint8_t preset)
     HEADSET_FEATURE_IMPL(CAP_EQUALIZER_PRESET, setEqualizerPreset, preset);
 }
 
+Result<EqualizerPresetResult> Headset::getEqualizerPreset()
+{
+    if (supports(CAP_EQUALIZER_PRESET) && !canRead(CAP_EQUALIZER_PRESET)) {
+        return DeviceError::notSupported("Device cannot read the equalizer preset");
+    }
+    HEADSET_FEATURE_IMPL(CAP_EQUALIZER_PRESET, getEqualizerPreset);
+}
+
 Result<EqualizerResult> Headset::setEqualizer(const EqualizerSettings& settings)
 {
     HEADSET_FEATURE_IMPL(CAP_EQUALIZER, setEqualizer, settings);
@@ -388,6 +396,14 @@ Result<NoiseFilterResult> Headset::setNoiseFilter(uint8_t level)
         return *error;
     }
     HEADSET_FEATURE_IMPL(CAP_NOISE_FILTER, setNoiseFilter, level);
+}
+
+Result<NoiseFilterResult> Headset::getNoiseFilter()
+{
+    if (supports(CAP_NOISE_FILTER) && !canRead(CAP_NOISE_FILTER)) {
+        return DeviceError::notSupported("Device cannot read the mic noise filter level");
+    }
+    HEADSET_FEATURE_IMPL(CAP_NOISE_FILTER, getNoiseFilter);
 }
 
 Result<MicMuteStatusResult> Headset::getMicMuteStatus()

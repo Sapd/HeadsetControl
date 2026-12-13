@@ -138,10 +138,10 @@ inline constexpr std::array<CapabilityDescriptor, NUM_CAPABILITIES> CAPABILITY_D
         .type        = CAPABILITYTYPE_ACTION,
         .name        = "equalizer-preset",
         .short_flag  = "-p",
-        .description = "Set equalizer preset",
+        .description = "Get the active equalizer preset, or select PRESET",
         .min_value   = 0,
         .max_value   = 255, // Device-specific max
-        .value_hint  = "<preset>" },
+        .value_hint  = "[PRESET]" },
 
     // CAP_EQUALIZER
     {
@@ -226,10 +226,10 @@ inline constexpr std::array<CapabilityDescriptor, NUM_CAPABILITIES> CAPABILITY_D
         .type        = CAPABILITYTYPE_ACTION,
         .name        = "noise-filter",
         .short_flag  = "",
-        .description = "Set noise filter level",
+        .description = "Get the noise filter level, or set it to LEVEL",
         .min_value   = 0,
         .max_value   = 2,
-        .value_hint  = "<0|1|2>" },
+        .value_hint  = "[0|1|2]" },
 
     // CAP_SIDETONE_STATUS
     {
