@@ -34,6 +34,15 @@ jobs:
           - name: Windows (MinGW)
             os: windows-latest
             shell: msys2 {0}
+            toolchain: mingw
+          # The release binaries are built with MSVC (build-artifacts.yml).
+          # Build it here too, so MSVC-only errors (e.g. a header that GCC
+          # pulls in indirectly and MSVC does not) fail the pull request
+          # instead of master.
+          - name: Windows (MSVC)
+            os: windows-latest
+            shell: pwsh
+            toolchain: msvc
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,7 +51,7 @@ jobs:
 
       # Windows: Setup MSYS2
       - name: Setup MSYS2
-        if: runner.os == 'Windows'
+        if: matrix.toolchain == 'mingw'
         uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
         with:
           # UCRT64, not MINGW64: MSYS2 is retiring the msvcrt-based
@@ -94,8 +103,8 @@ jobs:
         run: .github/scripts/check-readme-table.sh build/headsetcontrol README.md
 
       # Windows: Build with MSYS2
-      - name: Build and test (Windows)
-        if: runner.os == 'Windows'
+      - name: Build and test (Windows MinGW)
+        if: matrix.toolchain == 'mingw'
         run: |
           # Precaution: actions/checkout records safe.directory in the runner
           # user's global gitconfig, which the MSYS2 shell may not read because
@@ -107,9 +116,29 @@ jobs:
           ninja
           ctest --output-on-failure
 
+      # Windows MSVC: same vcpkg pin and preset as the release build
+      - name: Setup vcpkg (Windows MSVC)
+        if: matrix.toolchain == 'msvc'
+        uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11.6
+        with:
+          vcpkgGitCommitId: '9e593bb18ea69cc5095e012465dcd675a822ed0d'  # 2026.07.29
+          vcpkgJsonGlob: 'vcpkg.json'
+
+      - name: Setup CMake and Ninja (Windows MSVC)
+        if: matrix.toolchain == 'msvc'
+        uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # v4.5.1
+
+      - name: Build and test (Windows MSVC)
+        if: matrix.toolchain == 'msvc'
+        uses: lukka/run-cmake@5d55ea7949e25f69f0ecb516d8d572297e03a956 # v10.9
+        with:
+          configurePreset: 'windows-msvc'
+          buildPreset: 'windows-msvc'
+          testPreset: 'windows-msvc'
+
       # Upload Windows artifact for testing
       - name: Upload Windows artifact
-        if: runner.os == 'Windows'
+        if: matrix.toolchain == 'mingw'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: headsetcontrol-windows-mingw
