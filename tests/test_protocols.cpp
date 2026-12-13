@@ -417,11 +417,11 @@ void testLogitechProX2OnboardEqPayloadBuilding()
     std::cout << "  Testing Logitech PRO X2 onboard EQ payload building..." << std::endl;
 
     auto payload = LogitechGProX2Lightspeed::buildOnboardEqPayloadForTest(0x00, {
-                                                                                    { 80, 4, 1 },
-                                                                                    { 240, 2, 1 },
-                                                                                    { 750, 0, 1 },
-                                                                                    { 2200, 0, 1 },
-                                                                                    { 6600, 0, 1 },
+                                                                                    { uint16_t { 80 }, int8_t { 4 }, uint8_t { 1 } },
+                                                                                    { uint16_t { 240 }, int8_t { 2 }, uint8_t { 1 } },
+                                                                                    { uint16_t { 750 }, int8_t { 0 }, uint8_t { 1 } },
+                                                                                    { uint16_t { 2200 }, int8_t { 0 }, uint8_t { 1 } },
+                                                                                    { uint16_t { 6600 }, int8_t { 0 }, uint8_t { 1 } },
                                                                                 });
 
     ASSERT_TRUE(payload.size() > 32, "Onboard EQ payload should include coefficient sections");
@@ -956,7 +956,7 @@ public:
     {
         read_timeouts.push_back(timeout_ms);
         std::this_thread::sleep_for(std::chrono::milliseconds { 2 });
-        std::fill(data.begin(), data.end(), 0);
+        std::fill(data.begin(), data.end(), uint8_t { 0 });
         data[0] = 0x07;
         data[1] = 0x19;
         return std::min<size_t>(64, data.size());
@@ -1454,7 +1454,7 @@ void testAstroA50Gen4ReplyLength()
         dev.hid.replies.push_back(reading);
         ASSERT_TRUE(dev.getSidetone(nullptr).hasError(), "Reject every truncated getter reply");
     }
-    for (uint8_t length : { 0x00, 0x44, 0xff }) {
+    for (uint8_t length : std::initializer_list<uint8_t> { 0x00, 0x44, 0xff }) {
         auto reply = a50Reply(Dev::STATUS_OK, { 0x68, 5, 50, 50 });
         reply[2]   = length;
         dev.hid.replies.push_back(reply);
@@ -2589,7 +2589,7 @@ static std::vector<uint8_t> maxwellReport(std::initializer_list<uint8_t> fragmen
     std::vector<uint8_t> report { 0x07, static_cast<uint8_t>(fragment.size()), 0x80 };
     report.insert(report.end(), fragment.begin(), fragment.end());
     // Stale battery result, as seen after the valid bytes in the capture
-    for (uint8_t stale : { 0x05, 0x5D, 0x05, 0x00, 0xD6, 0x0C, 0x00, 0x00, 0x3E }) {
+    for (uint8_t stale : std::initializer_list<uint8_t> { 0x05, 0x5D, 0x05, 0x00, 0xD6, 0x0C, 0x00, 0x00, 0x3E }) {
         report.push_back(stale);
     }
     report.resize(AudezeMaxwell::MSG_SIZE, 0);
@@ -3164,7 +3164,7 @@ void runAllProtocolTests()
     int passed = 0;
     int failed = 0;
 
-    auto runTest = [&](const char* name, void (*test)()) {
+    auto runTest = [&]([[maybe_unused]] const char* name, void (*test)()) {
         try {
             test();
             passed++;

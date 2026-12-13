@@ -70,7 +70,7 @@ public:
             return DeviceError::timeout("Simulated silence");
         const Bytes next = pending.front();
         pending.pop_front();
-        std::fill(data.begin(), data.end(), 0);
+        std::fill(data.begin(), data.end(), uint8_t { 0 });
         std::copy_n(next.begin(), std::min(next.size(), data.size()), data.begin());
         return std::min(next.size(), data.size());
     }

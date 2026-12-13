@@ -8,6 +8,12 @@ on:
 permissions:
   contents: read
 
+# Warnings fail the CI build, so new ones are fixed in the pull request that
+# adds them. Only here: builds by users and packagers keep plain warnings, so
+# a newer compiler with new warnings does not break them.
+env:
+  WARNINGS_AS_ERRORS: -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+
 # Cancel in-progress runs when a new commit is pushed
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -94,6 +100,7 @@ jobs:
         uses: lukka/run-cmake@5d55ea7949e25f69f0ecb516d8d572297e03a956 # v10.9
         with:
           configurePreset: 'default'
+          configurePresetAdditionalArgs: "['${{ env.WARNINGS_AS_ERRORS }}']"
           buildPreset: 'default'
           testPreset: 'default'
 
@@ -112,7 +119,7 @@ jobs:
           git config --global --add safe.directory "$(pwd)"
           mkdir build
           cd build
-          cmake -G Ninja -DCMAKE_BUILD_TYPE=Release ..
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=Release $WARNINGS_AS_ERRORS ..
           ninja
           ctest --output-on-failure
 
@@ -133,6 +140,7 @@ jobs:
         uses: lukka/run-cmake@5d55ea7949e25f69f0ecb516d8d572297e03a956 # v10.9
         with:
           configurePreset: 'windows-msvc'
+          configurePresetAdditionalArgs: "['${{ env.WARNINGS_AS_ERRORS }}']"
           buildPreset: 'windows-msvc'
           testPreset: 'windows-msvc'
 

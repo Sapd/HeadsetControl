@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <deque>
+#include <initializer_list>
 #include <iostream>
 #include <span>
 #include <stdexcept>
@@ -130,7 +131,7 @@ bool startsWith(const std::vector<uint8_t>& report, const std::vector<uint8_t>& 
 void testH3ProRegistered()
 {
     DeviceRegistry::instance().initialize();
-    for (uint16_t product_id : { 0x0303, 0x0101 }) {
+    for (uint16_t product_id : std::initializer_list<uint16_t> { 0x0303, 0x0101 }) {
         auto* device = DeviceRegistry::instance().getDevice(0x1395, product_id);
         H3PRO_ASSERT(device != nullptr, "dongle and cabled headset are registered");
         H3PRO_ASSERT(std::string(device->getDeviceName()) == "EPOS H3PRO Hybrid", "device name");
@@ -151,7 +152,7 @@ void testH3ProBuildsCapturedFrames()
         "query to the headset behind the dongle");
     H3PRO_ASSERT(startsWith(as_vector(Device::buildRequest(Device::TARGET_DEVICE, Device::CMD_BATTERY)), CABLE_BATTERY_REQUEST),
         "battery query");
-    H3PRO_ASSERT(startsWith(as_vector(Device::buildRequest(Device::TARGET_DEVICE, Device::CMD_SIDETONE_SET, 0xFF)), CABLE_SIDETONE_SET_MAX),
+    H3PRO_ASSERT(startsWith(as_vector(Device::buildRequest(Device::TARGET_DEVICE, Device::CMD_SIDETONE_SET, uint16_t { 0xFF })), CABLE_SIDETONE_SET_MAX),
         "sidetone with a value");
 }
 
@@ -168,7 +169,7 @@ void testH3ProParsesFrames()
     H3PRO_ASSERT(event && event->type == 0x0110 && (event->values == std::vector<uint16_t> { 1, 1 }), "notification");
 
     auto corrupted = CABLE_BATTERY_40;
-    corrupted.back() ^= 0x01;
+    corrupted[corrupted.size() - 1] ^= 0x01;
     H3PRO_ASSERT(!Device::parseFrame(corrupted), "frames with a bad CRC are dropped");
 
     auto truncated = std::vector<uint8_t>(CABLE_BATTERY_40.begin(), CABLE_BATTERY_40.end() - 2);
@@ -196,7 +197,7 @@ void testH3ProBatteryThroughDongle()
     hid.reads.emplace_back(DONGLE_CONNECTED);
     hid.reads.emplace_back(MEDIA_KEY);
     hid.reads.emplace_back(HEADSET_CONNECTED_EVENT);
-    auto other_target = EposH3ProHybrid::buildRequest(EposH3ProHybrid::TARGET_HEADSET, EposH3ProHybrid::CMD_BATTERY, 99);
+    auto other_target = EposH3ProHybrid::buildRequest(EposH3ProHybrid::TARGET_HEADSET, EposH3ProHybrid::CMD_BATTERY, uint16_t { 99 });
     hid.reads.emplace_back(std::vector<uint8_t>(other_target.begin(), other_target.end()));
     hid.reads.emplace_back(headsetReply(EposH3ProHybrid::CMD_BATTERY, 0x3c));
 

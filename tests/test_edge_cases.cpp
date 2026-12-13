@@ -510,7 +510,7 @@ void testVoltageToPercentEdgeCases()
 {
     std::cout << "  Testing voltageToPercent edge cases..." << std::endl;
 
-    constexpr std::array<std::pair<uint8_t, uint16_t>, 4> calibration { { { 0, 3500 },
+    constexpr std::array<CalibrationPoint, 4> calibration { { { 0, 3500 },
         { 50, 3700 },
         { 80, 3900 },
         { 100, 4200 } } };
@@ -627,7 +627,7 @@ void runAllEdgeCaseTests()
     int passed = 0;
     int failed = 0;
 
-    auto runTest = [&](const char* name, void (*test)()) {
+    auto runTest = [&]([[maybe_unused]] const char* name, void (*test)()) {
         try {
             test();
             passed++;

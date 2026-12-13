@@ -211,7 +211,7 @@ private:
                 return DeviceError::invalidParameter(error_msg);
             }
 
-            if (expected_size != data.size()) {
+            if (static_cast<size_t>(expected_size) != data.size()) {
                 std::string error_msg = std::format("Command {:02X} expects data size {}, got data size {}", cmd, expected_size, data.size());
                 return DeviceError::invalidParameter(error_msg);
             }

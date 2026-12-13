@@ -188,7 +188,7 @@ public:
     // 0-90 % in steps of 10: the battery table in the customer data of the
     // headset firmware 1.0.7 (record 5). It has no point for 100 %, so the
     // last one is an estimate.
-    static constexpr std::array<std::pair<uint8_t, uint16_t>, 11> CALIBRATION { {
+    static constexpr std::array<CalibrationPoint, 11> CALIBRATION { {
         { 0, 3304 },
         { 10, 3683 },
         { 20, 3734 },

@@ -150,7 +150,7 @@ public:
 
     Result<size_t> getInputReport(hid_device*, std::span<uint8_t> data) override
     {
-        std::fill(data.begin(), data.end(), 0);
+        std::fill(data.begin(), data.end(), uint8_t { 0 });
         data[0] = Device::REPORT_ID;
         data[1] = last_ack;
         return data.size();
@@ -479,7 +479,7 @@ void testBlackSharkCustomGets()
     BlackSharkMockHID hid;
     hid.voltage_mv     = 4000;
     hid.custom_charge  = Device::CHARGE_NONE;
-    hid.custom_percent = 95;
+    hid.custom_percent = uint8_t { 95 };
     TestableBlackShark device(hid);
 
     auto first = device.getBattery(TEST_HANDLE);
@@ -489,7 +489,7 @@ void testBlackSharkCustomGets()
 
     // Asked again with the voltage, once the cache expires
     hid.custom_charge  = Device::CHARGE_CHARGING;
-    hid.custom_percent = 97;
+    hid.custom_percent = uint8_t { 97 };
     device.clock += Device::VOLTAGE_CACHE;
     auto charging = device.getBattery(TEST_HANDLE);
     BLACKSHARK_ASSERT(charging.hasValue() && charging->status == BATTERY_CHARGING && charging->level_percent == 97,
@@ -505,15 +505,15 @@ void testBlackSharkCustomGets()
     BLACKSHARK_ASSERT(device.getBattery(TEST_HANDLE)->status == BATTERY_CHARGING, "charging again");
 
     // Out-of-range answers are ignored and the last values kept
-    hid.custom_charge  = 9;
-    hid.custom_percent = 150;
+    hid.custom_charge  = uint8_t { 9 };
+    hid.custom_percent = uint8_t { 150 };
     device.clock += Device::VOLTAGE_CACHE;
     auto odd = device.getBattery(TEST_HANDLE);
     BLACKSHARK_ASSERT(odd.hasValue() && odd->status == BATTERY_CHARGING && odd->level_percent == 97, "ignored");
 
     // Full on the charger is not charging
     hid.custom_charge  = Device::CHARGE_FULL;
-    hid.custom_percent = 100;
+    hid.custom_percent = uint8_t { 100 };
     device.clock += Device::VOLTAGE_CACHE;
     auto full = device.getBattery(TEST_HANDLE);
     BLACKSHARK_ASSERT(full.hasValue() && full->status == BATTERY_AVAILABLE && full->level_percent == 100, "full");
@@ -532,7 +532,7 @@ void testBlackSharkPercentFilter()
     // GETs return the raw percentage; it is filtered the way the firmware filters its own
     BlackSharkMockHID hid;
     hid.custom_charge  = Device::CHARGE_NONE;
-    hid.custom_percent = 80;
+    hid.custom_percent = uint8_t { 80 };
     TestableBlackShark device(hid);
     const auto read = [&](uint8_t raw) {
         hid.custom_percent = raw;
@@ -611,7 +611,7 @@ void testBlackSharkAlreadyRemote()
     // Left over from a process killed mid-read: silent
     BlackSharkMockHID hid;
     hid.mode           = Device::MODE_REMOTE;
-    hid.custom_percent = 70;
+    hid.custom_percent = uint8_t { 70 };
     TestableBlackShark device(hid);
 
     auto result = device.getBattery(TEST_HANDLE);
@@ -697,25 +697,25 @@ void testBlackSharkFilterEscape()
     // A change nobody saw: charged while the process was not asking
     BlackSharkMockHID hid;
     hid.custom_charge  = Device::CHARGE_NONE;
-    hid.custom_percent = 35;
+    hid.custom_percent = uint8_t { 35 };
     TestableBlackShark device(hid);
     BLACKSHARK_ASSERT(device.getBattery(TEST_HANDLE)->level_percent == 35, "first reading");
-    hid.custom_percent = 100;
+    hid.custom_percent = uint8_t { 100 };
     device.clock += Device::VOLTAGE_CACHE;
     BLACKSHARK_ASSERT(device.getBattery(TEST_HANDLE)->level_percent == 100, "a jump past the jitter is taken");
-    hid.custom_percent = 99;
+    hid.custom_percent = uint8_t { 99 };
     device.clock += Device::VOLTAGE_CACHE;
     BLACKSHARK_ASSERT(device.getBattery(TEST_HANDLE)->level_percent == 99, "falls off the charger");
-    hid.custom_percent = 100;
+    hid.custom_percent = uint8_t { 100 };
     device.clock += Device::VOLTAGE_CACHE;
     BLACKSHARK_ASSERT(device.getBattery(TEST_HANDLE)->level_percent == 99, "jitter is still filtered");
-    hid.custom_percent = 89;
+    hid.custom_percent = uint8_t { 89 };
     device.clock += Device::VOLTAGE_CACHE;
     BLACKSHARK_ASSERT(device.getBattery(TEST_HANDLE)->level_percent == 89, "falls by exactly the limit");
-    hid.custom_percent = 99;
+    hid.custom_percent = uint8_t { 99 };
     device.clock += Device::VOLTAGE_CACHE;
     BLACKSHARK_ASSERT(device.getBattery(TEST_HANDLE)->level_percent == 89, "a rise of exactly the limit is filtered");
-    hid.custom_percent = 100;
+    hid.custom_percent = uint8_t { 100 };
     device.clock += Device::VOLTAGE_CACHE;
     BLACKSHARK_ASSERT(device.getBattery(TEST_HANDLE)->level_percent == 100, "one more is taken");
 }
@@ -726,7 +726,7 @@ void testBlackSharkStaleFigures()
     BlackSharkMockHID hid;
     hid.voltage_mv     = 3809;
     hid.custom_charge  = Device::CHARGE_CHARGING;
-    hid.custom_percent = 64;
+    hid.custom_percent = uint8_t { 64 };
     TestableBlackShark device(hid);
     auto first = device.getBattery(TEST_HANDLE);
     BLACKSHARK_ASSERT(first->level_percent == 64 && first->status == BATTERY_CHARGING, "own figures");
@@ -745,7 +745,7 @@ void testBlackSharkStaleFigures()
     // A notification between reads confirms the charge state, and a single lost reply is asked again
     BlackSharkMockHID hid3;
     hid3.custom_charge  = Device::CHARGE_CHARGING;
-    hid3.custom_percent = 50;
+    hid3.custom_percent = uint8_t { 50 };
     TestableBlackShark device3(hid3);
     BLACKSHARK_ASSERT(device3.getBattery(TEST_HANDLE)->status == BATTERY_CHARGING, "charging");
     hid3.custom_charge.reset();
@@ -763,11 +763,11 @@ void testBlackSharkStaleFigures()
     // An unconfirmed charge state does not steer the filter either
     BlackSharkMockHID hid2;
     hid2.custom_charge  = Device::CHARGE_CHARGING;
-    hid2.custom_percent = 80;
+    hid2.custom_percent = uint8_t { 80 };
     TestableBlackShark device2(hid2);
     BLACKSHARK_ASSERT(device2.getBattery(TEST_HANDLE)->level_percent == 80, "on the charger");
     hid2.custom_charge.reset(); // unplugged; the notification was missed and the GET lost
-    hid2.custom_percent = 76;
+    hid2.custom_percent = uint8_t { 76 };
     device2.clock += Device::VOLTAGE_CACHE;
     auto unplugged = device2.getBattery(TEST_HANDLE);
     BLACKSHARK_ASSERT(unplugged->level_percent == 76 && unplugged->status == BATTERY_AVAILABLE, "follows the GET");
@@ -969,7 +969,7 @@ void testBlackSharkReportsStuckRemote()
 {
     BlackSharkMockHID hid;
     hid.ignore_local   = true;
-    hid.custom_percent = 64; // the headset's own figures do not hide it
+    hid.custom_percent = uint8_t { 64 }; // the headset's own figures do not hide it
     TestableBlackShark device(hid);
 
     auto result = device.getBattery(TEST_HANDLE);
@@ -1027,7 +1027,7 @@ void testBlackSharkStuckRemoteStaysReported()
     // A busy lock does not turn it into a success with the headset's own figures
     BlackSharkMockHID hid2;
     hid2.ignore_local   = true;
-    hid2.custom_percent = 64;
+    hid2.custom_percent = uint8_t { 64 };
     TestableBlackShark device2(hid2);
     BLACKSHARK_ASSERT(device2.getBattery(TEST_HANDLE).hasError(), "left in remote mode");
 
@@ -1139,7 +1139,7 @@ void testBlackSharkResendsRejectedFrame()
     BlackSharkMockHID gaps;
     gaps.reject_new_frames = true;
     gaps.custom_charge     = Device::CHARGE_CHARGING;
-    gaps.custom_percent    = 61;
+    gaps.custom_percent    = uint8_t { 61 };
     TestableBlackShark device3(gaps);
     auto every = device3.getBattery(TEST_HANDLE);
     BLACKSHARK_ASSERT(every.hasValue() && every->voltage_mv == 3948 && every->level_percent == 61

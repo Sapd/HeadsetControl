@@ -249,7 +249,7 @@ private:
             .min_level     = 0,
             .max_level     = 128,
             .device_min    = 0,
-            .device_max    = SIDETONE_DB.size() - 1,
+            .device_max    = static_cast<uint8_t>(SIDETONE_DB.size() - 1),
             .is_muted      = state.muted,
             .device_level  = state.index,
             .level_name    = std::string(state.muted ? "muted"sv : SIDETONE_NAMES[state.index])

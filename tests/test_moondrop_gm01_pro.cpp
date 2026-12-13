@@ -128,7 +128,7 @@ public:
         const Message next = pending.front();
         pending.pop_front();
         const size_t count = std::min(next.size(), data.size());
-        std::ranges::fill(data.begin(), data.end(), 0);
+        std::ranges::fill(data, uint8_t { 0 });
         std::copy_n(next.begin(), count, data.begin());
 
         return count;
@@ -175,14 +175,14 @@ private:
 
     static Message resizeReplyToWrongDataSize(Message reply, size_t new_msg_size, size_t new_data_size)
     {
-        reply[3] = new_data_size;
+        reply[3] = static_cast<uint8_t>(new_data_size);
         reply.resize(new_msg_size, 0);
         return reply;
     }
 
-    Message getWriteDataValue(uint8_t cmd, std::span<const uint8_t> data, bool wrong_write = false)
+    Message getWriteDataValue(uint8_t cmd, std::span<const uint8_t> data, bool send_wrong_data = false)
     {
-        return wrong_write ? WRONG_WRITE_LED_DATA : Message(data.begin() + MoondropGM01Pro::OFFSET_DATA_START, data.begin() + MoondropGM01Pro::OFFSET_DATA_START + MoondropGM01Pro::expectedWriteDataSize(cmd));
+        return send_wrong_data ? WRONG_WRITE_LED_DATA : Message(data.begin() + MoondropGM01Pro::OFFSET_DATA_START, data.begin() + MoondropGM01Pro::OFFSET_DATA_START + MoondropGM01Pro::expectedWriteDataSize(cmd));
     }
 };
 
