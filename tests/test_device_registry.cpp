@@ -15,6 +15,7 @@
 
 #include <cstdint>
 #include <format>
+#include <initializer_list>
 #include <iostream>
 #include <map>
 #include <set>
@@ -256,17 +257,17 @@ void testLookupJabraLink390()
     ASSERT_NOT_NULL(flex, "Evolve2 65 Flex (USB) should be found");
     ASSERT_EQ(device->getCapabilities(), flex->getCapabilities(), "Dongle and USB headset share the GNP feature set");
 
-    for (uint16_t pid : { 0x2e50, 0x2e51, 0x2e56 }) {
+    for (uint16_t pid : std::initializer_list<uint16_t> { 0x2e50, 0x2e51, 0x2e56 }) {
         auto* variant = registry.getDevice(0x0b0e, pid);
         ASSERT_NOT_NULL(variant, "Every Link 390 variant should be found");
         ASSERT_EQ(std::string(device->getDeviceName()), std::string(variant->getDeviceName()), "Link 390 variants map to the same device");
     }
-    for (uint16_t pid : { 0x2517, 0x2518 }) {
+    for (uint16_t pid : std::initializer_list<uint16_t> { 0x2517, 0x2518 }) {
         auto* variant = registry.getDevice(0x0b0e, pid);
         ASSERT_NOT_NULL(variant, "Every Evolve2 65 Flex variant should be found");
         ASSERT_EQ(std::string(flex->getDeviceName()), std::string(variant->getDeviceName()), "Evolve2 65 Flex variants map to the same device");
     }
-    for (uint16_t pid : { 0x2546, 0x2547, 0x2548 }) {
+    for (uint16_t pid : std::initializer_list<uint16_t> { 0x2546, 0x2547, 0x2548 }) {
         auto* evolve3 = registry.getDevice(0x0b0e, pid);
         ASSERT_NOT_NULL(evolve3, "Every Evolve3 75 (USB) variant should be found");
         ASSERT_EQ("Jabra Evolve3 75 (USB)", std::string(evolve3->getDeviceName()), "Evolve3 75 name should match");
@@ -341,7 +342,7 @@ void testLookupJabraLink380()
     ASSERT_TRUE((device->getCapabilities() & B(CAP_LIGHTS)) != 0, "Link 380 should expose lights capability");
     ASSERT_TRUE((device->getCapabilities() & B(CAP_INACTIVE_TIME)) != 0, "Link 380 should expose inactive time capability");
 
-    for (uint16_t pid : { 0x24c8, 0x24c9, 0x24ca }) {
+    for (uint16_t pid : std::initializer_list<uint16_t> { 0x24c8, 0x24c9, 0x24ca }) {
         auto* variant = registry.getDevice(0x0b0e, pid);
         ASSERT_NOT_NULL(variant, "Every Link 380 variant should be found");
         ASSERT_EQ(std::string(device->getDeviceName()), std::string(variant->getDeviceName()), "Link 380 variants map to the same device");
@@ -687,7 +688,7 @@ void runAllDeviceRegistryTests()
     int passed = 0;
     int failed = 0;
 
-    auto runTest = [&](const char* name, void (*test)()) {
+    auto runTest = [&]([[maybe_unused]] const char* name, void (*test)()) {
         try {
             test();
             passed++;

@@ -220,7 +220,7 @@ void testVoltageToPercent()
 {
     std::cout << "  Testing voltageToPercent..." << std::endl;
 
-    constexpr std::array<std::pair<uint8_t, uint16_t>, 4> calibration { { { 0, 3500 },
+    constexpr std::array<CalibrationPoint, 4> calibration { { { 0, 3500 },
         { 50, 3700 },
         { 80, 3900 },
         { 100, 4200 } } };
@@ -960,10 +960,10 @@ void testProcessLockFiles()
     // Not a plain file with one link: refused, and the target is untouched
     const std::string target = path + ".target";
     close(open(target.c_str(), O_CREAT | O_WRONLY, 0600));
-    symlink(target.c_str(), path.c_str());
+    ASSERT_TRUE(symlink(target.c_str(), path.c_str()) == 0, "symlink created");
     ASSERT_TRUE(status() == ProcessLock::Status::Unavailable && mode(target) == 0600, "symlink refused");
     unlink(path.c_str());
-    link(target.c_str(), path.c_str());
+    ASSERT_TRUE(link(target.c_str(), path.c_str()) == 0, "hard link created");
     ASSERT_TRUE(status() == ProcessLock::Status::Unavailable && mode(target) == 0600, "second hard link refused");
     unlink(path.c_str());
     unlink(target.c_str());
@@ -1011,7 +1011,7 @@ void runAllUtilityTests()
     int passed = 0;
     int failed = 0;
 
-    auto runTest = [&](const char* name, void (*test)()) {
+    auto runTest = [&]([[maybe_unused]] const char* name, void (*test)()) {
         try {
             test();
             passed++;

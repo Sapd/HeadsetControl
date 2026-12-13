@@ -193,37 +193,42 @@ template <typename T, std::size_t N>
  * battery estimation.
  *
  * @param voltage Measured voltage in millivolts
- * @param calibration_points Array of {percentage, voltage_mV} pairs (sorted by percentage)
+ * @param calibration_points Array of {percentage, voltage_mV} points (sorted by percentage)
  * @return Battery percentage (0-100)
  *
  * @example
- * constexpr std::array<std::pair<uint8_t, uint16_t>, 4> calibration {
+ * constexpr std::array<CalibrationPoint, 4> calibration { {
  *     {0, 3500}, {50, 3700}, {80, 3900}, {100, 4200}
- * };
+ * } };
  * auto percent = voltageToPercent(3800, calibration); // ~65%
  */
+struct CalibrationPoint {
+    uint8_t percent;
+    uint16_t voltage_mv;
+};
+
 template <std::size_t N>
 [[nodiscard]] constexpr auto voltageToPercent(
     uint16_t voltage_mv,
-    const std::array<std::pair<uint8_t, uint16_t>, N>& calibration_points) -> uint8_t
+    const std::array<CalibrationPoint, N>& calibration_points) -> uint8_t
 {
     if constexpr (N == 0) {
         return 0;
     }
 
     // Below minimum voltage
-    if (voltage_mv <= calibration_points[0].second) {
-        return calibration_points[0].first;
+    if (voltage_mv <= calibration_points[0].voltage_mv) {
+        return calibration_points[0].percent;
     }
 
     // Above maximum voltage
-    if (voltage_mv >= calibration_points[N - 1].second) {
-        return calibration_points[N - 1].first;
+    if (voltage_mv >= calibration_points[N - 1].voltage_mv) {
+        return calibration_points[N - 1].percent;
     }
 
     // Linear interpolation between points
     for (std::size_t i = 1; i < N; ++i) {
-        if (voltage_mv <= calibration_points[i].second) {
+        if (voltage_mv <= calibration_points[i].voltage_mv) {
             const auto& [p0, v0] = calibration_points[i - 1];
             const auto& [p1, v1] = calibration_points[i];
 
@@ -231,7 +236,7 @@ template <std::size_t N>
         }
     }
 
-    return calibration_points[N - 1].first;
+    return calibration_points[N - 1].percent;
 }
 
 // ============================================================================
