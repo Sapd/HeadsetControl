@@ -98,7 +98,11 @@ public:
 
         enum battery_status status = BATTERY_UNAVAILABLE;
 
-        uint16_t battery_level_vendor = static_cast<uint16_t>(battery_response[4] | (battery_response[5] << 8));
+        // A truncated reply counts as 0, which is not plausible and requested again
+        const auto parse_level = [&battery_response](size_t size) -> uint16_t {
+            return size < 6 ? 0 : static_cast<uint16_t>(battery_response[4] | (battery_response[5] << 8));
+        };
+        uint16_t battery_level_vendor = parse_level(*battery_read_result);
 
         // Every process talking to the receiver sees all replies, and they do not say
         // which property they answer. 1 and 2 are typical replies to other requests
@@ -115,7 +119,7 @@ public:
             if (!battery_read_result) {
                 return battery_read_result.error();
             }
-            battery_level_vendor = static_cast<uint16_t>(battery_response[4] | (battery_response[5] << 8));
+            battery_level_vendor = parse_level(*battery_read_result);
         }
 
         // Still out of range? report unavailable

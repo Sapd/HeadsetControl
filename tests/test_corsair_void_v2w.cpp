@@ -99,7 +99,6 @@ public:
 
         const Reply reply = std::move(pending.front());
         pending.pop_front();
-        std::ranges::fill(data, uint8_t { 0 });
         const size_t size = std::min(reply.size(), data.size());
         std::copy_n(reply.begin(), size, data.begin());
         return size;
@@ -206,6 +205,27 @@ void testVoidV2WLateMicReply()
     std::cout << "    OK late mic reply discarded" << std::endl;
 }
 
+void testVoidV2WTruncatedLevel()
+{
+    std::cout << "  Testing truncated level replies..." << std::endl;
+
+    const Reply truncated { 0x01, 0x01, 0x02, 0x00, 0x7c };
+
+    VoidV2WMockHID once;
+    TestableVoidV2W once_device(once);
+    once.stray[PROP_LEVEL] = truncated;
+    auto battery           = once_device.getBattery(nullptr);
+    VOID_V2W_ASSERT(battery.hasValue() && battery->level_percent == 38, "a truncated level should be requested again");
+
+    VoidV2WMockHID always;
+    TestableVoidV2W always_device(always);
+    always.replies[{ HEADSET, PROP_LEVEL }] = truncated;
+    battery                                 = always_device.getBattery(nullptr);
+    VOID_V2W_ASSERT(battery.hasValue() && battery->status == BATTERY_UNAVAILABLE, "a truncated level must not be parsed");
+
+    std::cout << "    OK truncated level ignored" << std::endl;
+}
+
 void testVoidV2WRepliesToOtherProcesses()
 {
     std::cout << "  Testing replies meant for another process..." << std::endl;
@@ -270,6 +290,7 @@ void runAllCorsairVoidV2WTests()
     testVoidV2WChargeState();
     testVoidV2WChargeStateIsAdvisory();
     testVoidV2WLateMicReply();
+    testVoidV2WTruncatedLevel();
     testVoidV2WRepliesToOtherProcesses();
     testVoidV2WChargingNeedsQuiet();
     std::cout << "  Corsair Wireless V2 tests passed" << std::endl;
