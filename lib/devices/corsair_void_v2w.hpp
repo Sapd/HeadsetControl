@@ -409,6 +409,7 @@ private:
         constexpr uint8_t DISCHARGING      = 0x02;
         constexpr int SETTLE_TIMEOUT_MS    = 50;
         constexpr int MAX_REPLIES          = 16;
+        constexpr size_t MIN_REPLY_SIZE    = 6;
         constexpr std::array REPLY_OK_HEAD = std::to_array<uint8_t>({ 0x01, 0x01, 0x02, 0x00 });
 
         if (!flushHIDBuffer(device_handle)) {
@@ -434,12 +435,13 @@ private:
         int timeout   = hsc_device_timeout;
         for (int i = 0; i < MAX_REPLIES; ++i) {
             std::array<uint8_t, MSG_SIZE_READ> response {};
-            if (!readHIDTimeout(device_handle, response, timeout)) {
-                break;
+            const auto size = readHIDTimeout(device_handle, response, timeout);
+            if (!size) {
+                return charging && size.error().code == DeviceError::Code::Timeout;
             }
             timeout = SETTLE_TIMEOUT_MS;
 
-            if (!std::equal(REPLY_OK_HEAD.begin(), REPLY_OK_HEAD.end(), response.begin()) || response[5] != 0) {
+            if (*size < MIN_REPLY_SIZE || !std::equal(REPLY_OK_HEAD.begin(), REPLY_OK_HEAD.end(), response.begin()) || response[5] != 0) {
                 continue;
             }
             if (response[4] == DISCHARGING) {
@@ -447,7 +449,7 @@ private:
             }
             charging = charging || response[4] == CHARGING;
         }
-        return charging;
+        return false; // never went quiet
     }
 
     Result<void> flushHIDBuffer(hid_device* device_handle) const

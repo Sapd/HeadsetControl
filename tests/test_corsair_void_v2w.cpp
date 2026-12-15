@@ -56,7 +56,9 @@ public:
     };
     std::deque<Reply> pending;
     std::map<uint8_t, Reply> stray; // seen once, just before the reply for this property
-    bool mic_reply_late = false;
+    bool mic_reply_late        = false;
+    bool error_after_charge    = false; // HID error instead of a timeout once the charge state was read
+    size_t extra_charge_copies = 0; // repeat the charge state reply this many times
 
     Result<void> write(hid_device*, std::span<const uint8_t> data) override
     {
@@ -64,7 +66,9 @@ public:
         if (auto node = stray.extract(request.second); !node.empty())
             pending.push_back(node.mapped());
         if (auto reply = replies.find(request); reply != replies.end())
-            pending.push_back(reply->second);
+            pending.insert(pending.end(), request.second == PROP_CHARGE ? 1 + extra_charge_copies : 1, reply->second);
+        if (request.second == PROP_CHARGE)
+            charge_requested_ = true;
         if (mic_reply_late && request.second == PROP_MIC_MUTE)
             late_ = true;
         return {};
@@ -77,6 +81,9 @@ public:
 
     Result<size_t> readTimeout(hid_device*, std::span<uint8_t> data, int) override
     {
+        if (error_after_charge && charge_requested_ && pending.empty())
+            return DeviceError::hidError("Simulated HID read error");
+
         // A late reply misses the read that waits for it and stays queued
         if (std::exchange(late_, false) || pending.empty())
             return DeviceError::timeout("Simulated timeout");
@@ -84,8 +91,9 @@ public:
         const Reply reply = std::move(pending.front());
         pending.pop_front();
         std::ranges::fill(data, uint8_t { 0 });
-        std::copy_n(reply.begin(), std::min(reply.size(), data.size()), data.begin());
-        return data.size();
+        const size_t size = std::min(reply.size(), data.size());
+        std::copy_n(reply.begin(), size, data.begin());
+        return size;
     }
 
     Result<void> sendFeatureReport(hid_device*, std::span<const uint8_t>) override
@@ -109,7 +117,8 @@ public:
     }
 
 private:
-    bool late_ = false;
+    bool late_             = false;
+    bool charge_requested_ = false;
 };
 
 class TestableVoidV2W final : public CorsairVoidV2W {
@@ -209,6 +218,33 @@ void testVoidV2WRepliesToOtherProcesses()
     std::cout << "    OK stray replies ignored" << std::endl;
 }
 
+void testVoidV2WChargingNeedsQuiet()
+{
+    std::cout << "  Testing charging is only reported after the receiver goes quiet..." << std::endl;
+
+    VoidV2WMockHID truncated;
+    TestableVoidV2W truncated_device(truncated);
+    truncated.replies[{ HEADSET, PROP_CHARGE }] = { 0x01, 0x01, 0x02, 0x00, 0x01 };
+    auto battery                                = truncated_device.getBattery(nullptr);
+    VOID_V2W_ASSERT(battery.hasValue() && battery->status == BATTERY_AVAILABLE, "a truncated reply should be ignored");
+
+    VoidV2WMockHID failing;
+    TestableVoidV2W failing_device(failing);
+    failing.replies[{ HEADSET, PROP_CHARGE }] = CHARGING;
+    failing.error_after_charge                = true;
+    battery                                   = failing_device.getBattery(nullptr);
+    VOID_V2W_ASSERT(battery.hasValue() && battery->status == BATTERY_AVAILABLE, "a read error is not quiet");
+
+    VoidV2WMockHID noisy;
+    TestableVoidV2W noisy_device(noisy);
+    noisy.replies[{ HEADSET, PROP_CHARGE }] = CHARGING;
+    noisy.extra_charge_copies               = 50;
+    battery                                 = noisy_device.getBattery(nullptr);
+    VOID_V2W_ASSERT(battery.hasValue() && battery->status == BATTERY_AVAILABLE, "endless replies are not quiet");
+
+    std::cout << "    OK charging needs quiet" << std::endl;
+}
+
 void runAllCorsairVoidV2WTests()
 {
     std::cout << "\n=== Corsair Wireless V2 Tests ===" << std::endl;
@@ -216,6 +252,7 @@ void runAllCorsairVoidV2WTests()
     testVoidV2WChargeStateIsAdvisory();
     testVoidV2WLateMicReply();
     testVoidV2WRepliesToOtherProcesses();
+    testVoidV2WChargingNeedsQuiet();
     std::cout << "  Corsair Wireless V2 tests passed" << std::endl;
 }
 
