@@ -58,6 +58,7 @@ public:
     std::map<uint8_t, Reply> stray; // seen once, just before the reply for this property
     bool mic_reply_late        = false;
     bool error_after_charge    = false; // HID error instead of a timeout once the charge state was read
+    bool endless_after_mic     = false; // replies never stop once the mic state was requested
     size_t extra_charge_copies = 0; // repeat the charge state reply this many times
 
     Result<void> write(hid_device*, std::span<const uint8_t> data) override
@@ -69,6 +70,8 @@ public:
             pending.insert(pending.end(), request.second == PROP_CHARGE ? 1 + extra_charge_copies : 1, reply->second);
         if (request.second == PROP_CHARGE)
             charge_requested_ = true;
+        if (request.second == PROP_MIC_MUTE)
+            mic_requested_ = true;
         if (mic_reply_late && request.second == PROP_MIC_MUTE)
             late_ = true;
         return {};
@@ -83,6 +86,12 @@ public:
     {
         if (error_after_charge && charge_requested_ && pending.empty())
             return DeviceError::hidError("Simulated HID read error");
+
+        if (endless_after_mic && mic_requested_) {
+            if (++endless_reads_ > 1000)
+                throw VoidV2WTestFailure("The battery query does not stop reading");
+            pending.push_back(MIC_MUTED);
+        }
 
         // A late reply misses the read that waits for it and stays queued
         if (std::exchange(late_, false) || pending.empty())
@@ -119,6 +128,8 @@ public:
 private:
     bool late_             = false;
     bool charge_requested_ = false;
+    bool mic_requested_    = false;
+    int endless_reads_     = 0;
 };
 
 class TestableVoidV2W final : public CorsairVoidV2W {
@@ -241,6 +252,14 @@ void testVoidV2WChargingNeedsQuiet()
     noisy.extra_charge_copies               = 50;
     battery                                 = noisy_device.getBattery(nullptr);
     VOID_V2W_ASSERT(battery.hasValue() && battery->status == BATTERY_AVAILABLE, "endless replies are not quiet");
+
+    // Replies that never stop must not block the level that was already read
+    VoidV2WMockHID endless;
+    TestableVoidV2W endless_device(endless);
+    endless.endless_after_mic = true;
+    battery                   = endless_device.getBattery(nullptr);
+    VOID_V2W_ASSERT(battery.hasValue() && battery->level_percent == 38 && battery->status == BATTERY_AVAILABLE,
+        "the level should still be returned");
 
     std::cout << "    OK charging needs quiet" << std::endl;
 }

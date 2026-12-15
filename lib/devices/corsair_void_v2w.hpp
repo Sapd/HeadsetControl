@@ -407,13 +407,23 @@ private:
     {
         constexpr uint8_t CHARGING         = 0x01;
         constexpr uint8_t DISCHARGING      = 0x02;
+        constexpr int FLUSH_TIMEOUT_MS     = 5;
         constexpr int SETTLE_TIMEOUT_MS    = 50;
         constexpr int MAX_REPLIES          = 16;
         constexpr size_t MIN_REPLY_SIZE    = 6;
         constexpr std::array REPLY_OK_HEAD = std::to_array<uint8_t>({ 0x01, 0x01, 0x02, 0x00 });
 
-        if (!flushHIDBuffer(device_handle)) {
-            return false;
+        // Drop late replies to earlier requests. Unlike flushHIDBuffer() this gives up
+        // when replies keep coming, the battery level is already known at this point.
+        for (int i = 0;; ++i) {
+            std::array<uint8_t, MSG_SIZE_READ> late_reply {};
+            const auto size = readHIDTimeout(device_handle, late_reply, FLUSH_TIMEOUT_MS);
+            if (!size && size.error().code == DeviceError::Code::Timeout) {
+                break;
+            }
+            if (!size || i == MAX_REPLIES) {
+                return false;
+            }
         }
 
         std::array<uint8_t, MSG_SIZE_WRITE> charge_request {
