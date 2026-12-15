@@ -1,0 +1,222 @@
+#include "devices/corsair_void_v2w.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <deque>
+#include <iostream>
+#include <map>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace headsetcontrol::testing {
+
+class VoidV2WTestFailure : public std::runtime_error {
+public:
+    explicit VoidV2WTestFailure(const std::string& message)
+        : std::runtime_error(message)
+    {
+    }
+};
+
+#define VOID_V2W_ASSERT(condition, message)                                          \
+    do {                                                                             \
+        if (!(condition))                                                            \
+            throw VoidV2WTestFailure(std::string("Assertion failed: ") + (message)); \
+    } while (false)
+
+constexpr uint8_t RECEIVER       = 0x08;
+constexpr uint8_t HEADSET        = 0x09;
+constexpr uint8_t PROP_LEVEL     = 0x0f;
+constexpr uint8_t PROP_CHARGE    = 0x10;
+constexpr uint8_t PROP_HEARTBEAT = 0x12;
+constexpr uint8_t PROP_FIRMWARE  = 0x13;
+constexpr uint8_t PROP_MIC_MUTE  = 0xa6;
+
+using Reply = std::vector<uint8_t>;
+
+// First 8 bytes of replies captured from an HS80 MAX (1b1c:0a97)
+const Reply LEVEL_38    = { 0x01, 0x01, 0x02, 0x00, 0x7c, 0x01, 0x00, 0x00 };
+const Reply CHARGING    = { 0x01, 0x01, 0x02, 0x00, 0x01, 0x00, 0x00, 0x00 }; // cable plugged in
+const Reply DISCHARGING = { 0x01, 0x01, 0x02, 0x00, 0x02, 0x00, 0x00, 0x00 }; // cable unplugged
+const Reply MIC_MUTED   = { 0x01, 0x01, 0x02, 0x00, 0x01, 0x00, 0x00, 0x00 }; // same bytes as CHARGING
+
+/// Answers each request by its target and property; requests without a reply time out
+class VoidV2WMockHID final : public HIDInterface {
+public:
+    std::map<std::pair<uint8_t, uint8_t>, Reply> replies {
+        { { RECEIVER, PROP_FIRMWARE }, { 0x01, 0x00, 0x02, 0x00, 0x00, 0x10, 0x76, 0x00 } },
+        { { RECEIVER, PROP_HEARTBEAT }, { 0x01, 0x00, 0x02, 0x00, 0x97, 0x0a, 0x00, 0x00 } },
+        { { HEADSET, PROP_HEARTBEAT }, { 0x01, 0x01, 0x02, 0x00, 0x96, 0x0a, 0x00, 0x00 } },
+        { { HEADSET, PROP_LEVEL }, LEVEL_38 },
+        { { HEADSET, PROP_MIC_MUTE }, MIC_MUTED },
+    };
+    std::deque<Reply> pending;
+    std::map<uint8_t, Reply> stray; // seen once, just before the reply for this property
+    bool mic_reply_late = false;
+
+    Result<void> write(hid_device*, std::span<const uint8_t> data) override
+    {
+        const std::pair<uint8_t, uint8_t> request { data[2], data[4] };
+        if (auto node = stray.extract(request.second); !node.empty())
+            pending.push_back(node.mapped());
+        if (auto reply = replies.find(request); reply != replies.end())
+            pending.push_back(reply->second);
+        if (mic_reply_late && request.second == PROP_MIC_MUTE)
+            late_ = true;
+        return {};
+    }
+
+    Result<void> write(hid_device* handle, std::span<const uint8_t> data, [[maybe_unused]] size_t size) override
+    {
+        return write(handle, data);
+    }
+
+    Result<size_t> readTimeout(hid_device*, std::span<uint8_t> data, int) override
+    {
+        // A late reply misses the read that waits for it and stays queued
+        if (std::exchange(late_, false) || pending.empty())
+            return DeviceError::timeout("Simulated timeout");
+
+        const Reply reply = std::move(pending.front());
+        pending.pop_front();
+        std::ranges::fill(data, uint8_t { 0 });
+        std::copy_n(reply.begin(), std::min(reply.size(), data.size()), data.begin());
+        return data.size();
+    }
+
+    Result<void> sendFeatureReport(hid_device*, std::span<const uint8_t>) override
+    {
+        return DeviceError::notSupported("Not used by this test");
+    }
+
+    Result<void> sendFeatureReport(hid_device*, std::span<const uint8_t>, size_t) override
+    {
+        return DeviceError::notSupported("Not used by this test");
+    }
+
+    Result<size_t> getFeatureReport(hid_device*, std::span<uint8_t>) override
+    {
+        return DeviceError::notSupported("Not used by this test");
+    }
+
+    Result<size_t> getInputReport(hid_device*, std::span<uint8_t>) override
+    {
+        return DeviceError::notSupported("Not used by this test");
+    }
+
+private:
+    bool late_ = false;
+};
+
+class TestableVoidV2W final : public CorsairVoidV2W {
+public:
+    explicit TestableVoidV2W(VoidV2WMockHID& hid)
+        : hid_(hid)
+    {
+    }
+
+protected:
+    HIDInterface& getHIDInterface() const override { return hid_; }
+
+private:
+    VoidV2WMockHID& hid_;
+};
+
+void testVoidV2WChargeState()
+{
+    std::cout << "  Testing charge state..." << std::endl;
+
+    VoidV2WMockHID hid;
+    TestableVoidV2W device(hid);
+
+    hid.replies[{ HEADSET, PROP_CHARGE }] = CHARGING;
+    auto battery                          = device.getBattery(nullptr);
+    VOID_V2W_ASSERT(battery.hasValue(), "battery should succeed while charging");
+    VOID_V2W_ASSERT(battery->level_percent == 38, "level is reported in tenths of a percent");
+    VOID_V2W_ASSERT(battery->status == BATTERY_CHARGING, "charge state 1 means charging");
+    VOID_V2W_ASSERT(battery->mic_status == MICROPHONE_UP, "the mic state should still be read");
+
+    hid.replies[{ HEADSET, PROP_CHARGE }] = DISCHARGING;
+    battery                               = device.getBattery(nullptr);
+    VOID_V2W_ASSERT(battery.hasValue(), "battery should succeed while discharging");
+    VOID_V2W_ASSERT(battery->status == BATTERY_AVAILABLE, "charge state 2 means discharging");
+
+    std::cout << "    OK charge state" << std::endl;
+}
+
+void testVoidV2WChargeStateIsAdvisory()
+{
+    std::cout << "  Testing battery without a usable charge state..." << std::endl;
+
+    // No reply at all
+    VoidV2WMockHID silent;
+    TestableVoidV2W silent_device(silent);
+    auto battery = silent_device.getBattery(nullptr);
+    VOID_V2W_ASSERT(battery.hasValue() && battery->level_percent == 38, "the level should survive a timeout");
+    VOID_V2W_ASSERT(battery->status == BATTERY_AVAILABLE, "no charge state means not known to be charging");
+
+    // An error status must not be read as a value
+    VoidV2WMockHID refusing;
+    TestableVoidV2W refusing_device(refusing);
+    refusing.replies[{ HEADSET, PROP_CHARGE }] = { 0x01, 0x01, 0x02, 0x05, 0x01, 0x00, 0x00, 0x00 };
+    battery                                    = refusing_device.getBattery(nullptr);
+    VOID_V2W_ASSERT(battery.hasValue() && battery->status == BATTERY_AVAILABLE,
+        "an error reply should not count as charging");
+
+    std::cout << "    OK charge state is advisory" << std::endl;
+}
+
+void testVoidV2WLateMicReply()
+{
+    std::cout << "  Testing a late mic reply is not taken for the charge state..." << std::endl;
+
+    VoidV2WMockHID hid;
+    TestableVoidV2W device(hid);
+    hid.mic_reply_late                    = true;
+    hid.replies[{ HEADSET, PROP_CHARGE }] = DISCHARGING;
+
+    auto battery = device.getBattery(nullptr);
+    VOID_V2W_ASSERT(battery.hasValue(), "battery should succeed");
+    VOID_V2W_ASSERT(battery->status == BATTERY_AVAILABLE, "\"mic muted\" must not be read as \"charging\"");
+
+    std::cout << "    OK late mic reply discarded" << std::endl;
+}
+
+void testVoidV2WRepliesToOtherProcesses()
+{
+    std::cout << "  Testing replies meant for another process..." << std::endl;
+
+    // "mic muted" in place of the level would read as 0.1%
+    VoidV2WMockHID level;
+    TestableVoidV2W level_device(level);
+    level.stray[PROP_LEVEL] = MIC_MUTED;
+    auto battery            = level_device.getBattery(nullptr);
+    VOID_V2W_ASSERT(battery.hasValue() && battery->level_percent == 38, "a stray reply must not be read as the level");
+
+    // "mic muted" in place of the charge state would read as charging
+    VoidV2WMockHID charge;
+    TestableVoidV2W charge_device(charge);
+    charge.stray[PROP_CHARGE]                = MIC_MUTED;
+    charge.replies[{ HEADSET, PROP_CHARGE }] = DISCHARGING;
+    battery                                  = charge_device.getBattery(nullptr);
+    VOID_V2W_ASSERT(battery.hasValue() && battery->status == BATTERY_AVAILABLE,
+        "a stray reply must not be read as charging");
+
+    std::cout << "    OK stray replies ignored" << std::endl;
+}
+
+void runAllCorsairVoidV2WTests()
+{
+    std::cout << "\n=== Corsair Wireless V2 Tests ===" << std::endl;
+    testVoidV2WChargeState();
+    testVoidV2WChargeStateIsAdvisory();
+    testVoidV2WLateMicReply();
+    testVoidV2WRepliesToOtherProcesses();
+    std::cout << "  Corsair Wireless V2 tests passed" << std::endl;
+}
+
+} // namespace headsetcontrol::testing

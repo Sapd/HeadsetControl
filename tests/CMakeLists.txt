@@ -22,6 +22,7 @@ set(TEST_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/test_sennheiser_gsp370.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/test_epos_h3pro_hybrid.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/test_corsair_virtuoso.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_corsair_void_v2w.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/test_razer_blackshark_v2_pro_ps.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/test_mchose.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/test_moondrop_gm01_pro.cpp
