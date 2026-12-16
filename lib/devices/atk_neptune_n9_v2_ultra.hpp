@@ -103,12 +103,13 @@ public:
         std::array<uint8_t, REPORT_LENGTH> response {};
 
         while (true) {
-            const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - clock::now());
-            if (remaining <= std::chrono::milliseconds::zero()) {
+            const auto remaining = deadline - clock::now();
+            if (remaining <= clock::duration::zero()) {
                 return DeviceError::timeout("No battery reply from the dongle");
             }
 
-            auto read_result = readHIDTimeout(device_handle, response, static_cast<int>(remaining.count()));
+            const auto timeout_ms = std::chrono::ceil<std::chrono::milliseconds>(remaining);
+            auto read_result      = readHIDTimeout(device_handle, response, static_cast<int>(timeout_ms.count()));
             if (!read_result) {
                 return read_result.error();
             }
