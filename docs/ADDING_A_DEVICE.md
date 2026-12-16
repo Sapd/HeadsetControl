@@ -148,7 +148,8 @@ public:
 
     constexpr SidetoneMode getSidetoneMode() const override
     {
-        return SidetoneMode::OnOff;
+        // Choose OnOff or Levels once you verify how the device responds.
+        return SidetoneMode::Unknown;
     }
 
     // Optional: capabilities from getCapabilities() that can also be read back.
@@ -264,7 +265,9 @@ class SteelSeriesYourDevice : public protocols::SteelSeriesLegacyDevice {
 
 ### Result Types
 
-All feature methods return `Result<T>` types for proper error handling:
+All feature methods return `Result<T>` types for proper error handling.
+The sidetone example below supports adjustable levels, so its driver would
+return `SidetoneMode::Levels` from `getSidetoneMode()`.
 
 ```cpp
 Result<SidetoneResult> setSidetone(hid_device* device_handle, uint8_t level) override

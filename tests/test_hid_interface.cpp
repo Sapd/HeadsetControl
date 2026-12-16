@@ -468,20 +468,33 @@ void testTypicalSetCommandPattern()
 
 void testCloud3WiredSidetone()
 {
-    class WiredCloud3 final : public HyperXCloud3 {
+    std::cout << "  Testing Cloud III wired sidetone..." << std::endl;
+
+    struct WiredCloud3 final : HyperXCloud3 {
         mutable MockHIDInterface hid_;
         HIDInterface& getHIDInterface() const override { return hid_; }
-    } device;
+    };
 
     for (uint8_t level : std::array<uint8_t, 3> { 0, 64, 128 }) {
+        WiredCloud3 device;
         auto result = device.setSidetone(nullptr, level);
         ASSERT_TRUE(result.hasValue(), "Cloud III wired sidetone write should succeed");
+
+        std::vector<uint8_t> expected(62, 0);
+        expected[0] = 0x20;
+        expected[1] = 0x86;
+        expected[2] = level == 0 ? 0 : 1;
+        ASSERT_EQ(1, device.hid_.written_data.size(), "Expected one sidetone report per write");
+        ASSERT_TRUE(device.hid_.written_data.front() == expected, "Cloud III wired sidetone report bytes");
+
         ASSERT_EQ(128, result->max_level, "Sidetone uses the normalized range");
         ASSERT_EQ(level == 0 ? 0 : 128, result->current_level, "Sidetone is either off or fully on");
         ASSERT_EQ(1, result->device_max, "The native range is binary");
         ASSERT_EQ(level > 0, result->device_level, "Native level should match the switch");
         ASSERT_EQ(level == 0, result->is_muted, "Sidetone is muted only when off");
     }
+
+    std::cout << "    OK Cloud III wired sidetone" << std::endl;
 }
 
 void testErrorRecoveryPattern()
