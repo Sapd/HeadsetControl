@@ -38,6 +38,7 @@ void runAllCorsairVoidV2WTests();
 void runAllRazerBlackSharkV2ProPSTests();
 void runAllMchoseTests();
 void runAllMdrpGM01ProTests();
+void runAllAtkNeptuneN9V2UltraTests();
 void runAllFifineTests();
 void runAllPlantronicsTests();
 }
@@ -95,6 +96,7 @@ int main()
         headsetcontrol::testing::runAllRazerBlackSharkV2ProPSTests();
         headsetcontrol::testing::runAllMchoseTests();
         headsetcontrol::testing::runAllMdrpGM01ProTests();
+        headsetcontrol::testing::runAllAtkNeptuneN9V2UltraTests();
         headsetcontrol::testing::runAllFifineTests();
         headsetcontrol::testing::runAllPlantronicsTests();
 

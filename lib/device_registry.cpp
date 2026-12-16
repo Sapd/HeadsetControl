@@ -91,6 +91,9 @@
 // Moondrop devices
 #include "devices/moondrop_gm01_pro.hpp"
 
+// ATK devices
+#include "devices/atk_neptune_n9_v2_ultra.hpp"
+
 // Test device
 #include "devices/headsetcontrol_test.hpp"
 
@@ -223,6 +226,9 @@ void DeviceRegistry::initialize()
 
         // Moondrop devices
         registerDevice(std::make_unique<MoondropGM01Pro>());
+
+        // ATK devices
+        registerDevice(std::make_unique<AtkNeptuneN9V2Ultra>());
 
         // Test device
         registerDevice(std::make_unique<HeadsetControlTest>());
