@@ -1812,6 +1812,59 @@ public:
     auto getHIDInterface() const -> HIDInterface& override { return hid; }
 };
 
+// Feature indexes from Root.getFeature on the headset (firmware 1.0.2843); request bytes match
+// G HUB's captured writes apart from the software id nibble (G HUB uses 0xd, HeadsetControl 0x1).
+void testLogitechProX3AudioCapturedTraffic()
+{
+    const auto prefix = LogitechGProX3Lightspeed::FRAME_PREFIX;
+    TestableProX3 dev;
+    dev.hid.replies.push_back(centurionFrame(prefix, { 0x00, 0x01, 0x03, 0x00, 0x01 }));
+
+    // Sidetone (0x0604 at index 0x0d): G HUB writes 01 ff <step 0-9>.
+    queueBridgeReply(dev.hid, prefix, 0, { 0x0d, 0x00, 0x02 });
+    queueBridgeReply(dev.hid, prefix, 0x0d, {});
+    auto sidetone = dev.setSidetone(nullptr, 64);
+    ASSERT_TRUE(sidetone.hasValue(), "X3 sidetone write");
+    assertFrame(dev.hid.writes.back(), { 0x50, 0x23, 0x0b, 0, 3, 0x11, 0, 6, 0, 0x0d, 0x11, 0x01, 0xff, 0x04 }, "X3 sidetone write");
+
+    queueBridgeReply(dev.hid, prefix, 0x0d, { 0x01, 0x01, 0x39, 0x04 });
+    auto status = dev.getSidetone(nullptr);
+    ASSERT_TRUE(status.hasValue(), "X3 sidetone read");
+    ASSERT_EQ(4, status->device_level, "X3 sidetone step read back");
+    assertFrame(dev.hid.writes.back(), { 0x50, 0x23, 0x08, 0, 3, 0x11, 0, 3, 0, 0x0d, 0x01 }, "X3 sidetone read");
+
+    // Voice prompts (0x060b at index 0x17): function 5, 00 <1 = voice, 0 = tones>.
+    queueBridgeReply(dev.hid, prefix, 0, { 0x17, 0x00, 0x02 });
+    queueBridgeReply(dev.hid, prefix, 0x17, {});
+    ASSERT_TRUE(dev.setVoicePrompts(nullptr, true).hasValue(), "X3 voice prompts write");
+    assertFrame(dev.hid.writes.back(), { 0x50, 0x23, 0x0a, 0, 3, 0x11, 0, 5, 0, 0x17, 0x51, 0x00, 0x01 }, "X3 voice prompts write");
+
+    // Microphone gain (0x0611 at index 0x18): function 2, signed dB. G HUB's -12, 0 and +8 dB writes.
+    ASSERT_EQ(0xf4, LogitechGProX3Lightspeed::micGainByte(0), "Mic volume 0 is -12 dB");
+    ASSERT_EQ(0x00, LogitechGProX3Lightspeed::micGainByte(57), "Mic volume 57 is 0 dB");
+    ASSERT_EQ(0x0f, LogitechGProX3Lightspeed::micGainByte(128), "Mic volume 128 is +15 dB");
+    ASSERT_EQ(0x02, LogitechGProX3Lightspeed::micGainByte(64), "Mic volume 64 rounds to +2 dB");
+    queueBridgeReply(dev.hid, prefix, 0, { 0x18, 0x10, 0x01 });
+    queueBridgeReply(dev.hid, prefix, 0x18, {});
+    ASSERT_TRUE(dev.setMicVolume(nullptr, 95).hasValue(), "X3 mic gain write");
+    assertFrame(dev.hid.writes.back(), { 0x50, 0x23, 0x09, 0, 3, 0x11, 0, 4, 0, 0x18, 0x21, 0x08 }, "X3 mic gain +8 dB");
+
+    // Playback equalizer (0x020d at index 0x0f): function 2 with the preset's 53 parameter bytes.
+    queueBridgeReply(dev.hid, prefix, 0, { 0x0f, 0x10, 0x02 });
+    queueBridgeReply(dev.hid, prefix, 0x0f, {});
+    ASSERT_TRUE(dev.setEqualizerPreset(nullptr, 1).hasValue(), "X3 Bass Boost preset");
+    const auto& eq_frame = dev.hid.writes.back();
+    const std::vector<uint8_t> eq_header { 0x50, 0x23, 0x3d, 0, 3, 0x11, 0, 0x38, 0, 0x0f, 0x21 };
+    ASSERT_TRUE(std::equal(eq_header.begin(), eq_header.end(), eq_frame.begin()), "X3 equalizer frame header");
+    const auto bass_boost = LogitechGProX3Lightspeed::buildEqParams(LogitechGProX3Lightspeed::EQ_PRESET_BASS_BOOST);
+    ASSERT_TRUE(std::equal(bass_boost.begin(), bass_boost.end(), eq_frame.begin() + eq_header.size()), "X3 equalizer frame parameters");
+
+    const auto writes = dev.hid.writes.size();
+    ASSERT_TRUE(dev.setEqualizerPreset(nullptr, 6).hasError(), "X3 has 6 presets");
+    ASSERT_EQ(writes, dev.hid.writes.size(), "Invalid preset must not send HID commands");
+    ASSERT_TRUE(dev.hid.replies.empty(), "Captured replies consumed");
+}
+
 void testLogitechProX3CapturedTraffic()
 {
     const auto prefix = LogitechGProX3Lightspeed::FRAME_PREFIX;
@@ -1824,11 +1877,6 @@ void testLogitechProX3CapturedTraffic()
     ASSERT_EQ(78, battery->level_percent, "X3 battery percentage");
     ASSERT_EQ(BATTERY_AVAILABLE, battery->status, "X3 battery status");
     assertFrame(dev.hid.writes.back(), { 0x50, 0x23, 8, 0, 3, 0x11, 0, 3, 0, 5, 1 }, "X3 battery query");
-
-    ASSERT_TRUE((dev.getAdvertisedCapabilities() & (B(CAP_SIDETONE) | B(CAP_SIDETONE_STATUS))) == 0, "X3 does not advertise sidetone");
-    ASSERT_TRUE(dev.getSidetone(nullptr).hasError(), "X3 sidetone read is unsupported");
-    ASSERT_TRUE(dev.setSidetone(nullptr, 64).hasError(), "X3 sidetone write is unsupported");
-    ASSERT_EQ(3u, dev.hid.writes.size(), "Unsupported sidetone must not send HID commands");
 
     queueBridgeReply(dev.hid, prefix, 0, { 0x11, 0, 4 });
     queueBridgeReply(dev.hid, prefix, 0x11, { 15, 0, 0 });
@@ -2186,17 +2234,38 @@ static constexpr std::array<std::string_view, 5> G522_EQ_PRESET_CAPTURES {
 // Offset of band 6 (1 kHz in the Default preset) inside the parameters: 3 header bytes + 5 bands.
 static constexpr size_t G522_EQ_BAND6 = 3 + 5 * 5;
 
+// Equalizer parameters G HUB sent to a G PRO X 3 for each built-in preset (bytes after "0f 2d").
+static constexpr std::array<std::string_view, 6> PRO_X3_EQ_PRESET_CAPTURES {
+    "00 00 00 00 14 16 00 78 00 32 16 00 78 00 7d 16 00 78 00 fa 16 00 78 01 f4 16 00 78 03 e8 16 00 78 09 c4 16 00 78 13 88 16 00 78 27 10 16 00 78 4e 20 16 00 78",
+    "00 00 00 00 14 16 00 f0 00 28 16 00 aa 00 50 16 00 c8 00 fa 16 00 78 01 f4 16 00 78 03 e8 16 00 78 09 c4 16 00 78 13 88 16 00 78 27 10 16 00 78 4e 20 16 00 78",
+    "00 00 00 00 14 03 00 00 00 32 13 00 32 02 26 40 00 dc 02 ee 0c 00 0a 09 92 40 00 b4 09 c4 30 00 f0 0c 1c 60 00 28 13 88 16 00 32 16 da 60 00 14 27 10 10 00 f0",
+    "00 00 00 00 14 16 00 c8 00 32 16 00 b4 00 7d 16 00 a0 00 fa 16 00 6e 01 f4 16 00 6e 03 e8 16 00 8c 09 c4 16 00 a0 13 88 16 00 96 27 10 16 00 82 4e 20 16 00 6e",
+    "00 00 00 00 14 03 00 14 00 14 03 00 14 00 26 28 00 be 00 4b 20 00 b4 00 b4 20 00 64 01 2c 20 00 8c 02 bc 40 00 64 09 60 a0 00 3c 09 ab 50 00 d2 4e 20 16 00 78",
+    "00 00 00 00 14 03 00 00 00 14 20 00 14 00 a0 40 00 b4 00 fa 60 00 00 01 5e 40 00 00 04 4c 20 00 00 09 60 60 00 a0 0e d8 50 00 00 0f a0 80 00 00 13 88 a0 00 dc",
+};
+
+void testLogitechProX3EqualizerPresets()
+{
+    using Dev = LogitechGProX3Lightspeed;
+    ASSERT_EQ(PRO_X3_EQ_PRESET_CAPTURES.size(), Dev::EQ_PRESETS.size(), "One capture per preset");
+    for (size_t i = 0; i < Dev::EQ_PRESETS.size(); ++i) {
+        auto params = Dev::buildEqParams(*Dev::EQ_PRESETS[i].bands);
+        ASSERT_TRUE(params == hexBytes(PRO_X3_EQ_PRESET_CAPTURES[i]),
+            std::string("X3 preset must match the G HUB capture: ") + std::string(Dev::EQ_PRESETS[i].name));
+    }
+}
+
 void testG522EqualizerEncoding()
 {
     std::cout << "  Testing Logitech G522 equalizer encoding..." << std::endl;
 
     using Dev = LogitechG522Lightspeed;
 
-    for (size_t i = 0; i < Dev::EQ_PRESETS_COUNT; ++i) {
-        auto params = Dev::buildEqParams(*Dev::EQ_PRESETS[i]);
+    for (size_t i = 0; i < Dev::EQ_PRESETS.size(); ++i) {
+        auto params = Dev::buildEqParams(*Dev::EQ_PRESETS[i].bands);
         ASSERT_EQ(Dev::EQ_PARAMS_SIZE, params.size(), "Equalizer parameters are 53 bytes");
         ASSERT_TRUE(params == hexBytes(G522_EQ_PRESET_CAPTURES[i]),
-            std::string("Preset must match the G HUB capture: ") + std::string(Dev::EQ_PRESET_NAMES[i]));
+            std::string("Preset must match the G HUB capture: ") + std::string(Dev::EQ_PRESETS[i].name));
     }
 
     // Single changes at 1 kHz, captured from G HUB's custom equalizer.
@@ -3214,6 +3283,8 @@ void runAllProtocolTests()
     runTest("Logitech Centurion G522 Frame Prefix", testCenturionG522FramePrefix);
     runTest("Logitech Centurion Connection Status", testCenturionConnectionStatusHelpers);
     runTest("Logitech G PRO X 3 Captured Traffic", testLogitechProX3CapturedTraffic);
+    runTest("Logitech G PRO X 3 Audio Captured Traffic", testLogitechProX3AudioCapturedTraffic);
+    runTest("Logitech G PRO X 3 Equalizer Presets", testLogitechProX3EqualizerPresets);
     runTest("Logitech ASTRO A20 X Captured Traffic", testLogitechAstroA20XCapturedTraffic);
     runTest("Logitech ASTRO A20 X Wireless Captured Traffic", testLogitechAstroA20XWirelessCapturedTraffic);
     runTest("Logitech G522 Battery Wire", testCenturionG522BatteryWire);
