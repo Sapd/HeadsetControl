@@ -303,6 +303,17 @@ void testVoidV2WChargeStateUnanswered()
     VOID_V2W_ASSERT(std::ranges::all_of(silent.charge_read_timeouts, [](int timeout_ms) { return timeout_ms <= 500; }),
         "the charge reply should not wait the full device timeout");
 
+    // A negative device timeout blocks in hidapi; the advisory read must not
+    const int saved_timeout = hsc_device_timeout;
+    hsc_device_timeout      = -1;
+    VoidV2WMockHID blocking;
+    TestableVoidV2W blocking_device(blocking);
+    battery            = blocking_device.getBattery(nullptr);
+    hsc_device_timeout = saved_timeout;
+    VOID_V2W_ASSERT(battery.hasValue() && battery->status == BATTERY_AVAILABLE, "the level should be returned");
+    VOID_V2W_ASSERT(std::ranges::all_of(blocking.charge_read_timeouts, [](int timeout_ms) { return timeout_ms >= 0 && timeout_ms <= 500; }),
+        "the charge reply should not block without a timeout");
+
     // A level reply meant for another process has the low byte of "charging"
     VoidV2WMockHID stray_level;
     TestableVoidV2W stray_level_device(stray_level);

@@ -447,9 +447,10 @@ private:
         // "charging", but nothing looks like "discharging". So "charging" only counts
         // when no "discharging" follows before the receiver goes quiet.
         // The level read has shown that the headset answers, so a headset that does
-        // not know this property must not cost the full device timeout on every read.
+        // not know this property must not cost the full device timeout on every read,
+        // nor block forever when the timeout is negative (no timeout in hidapi).
         bool charging = false;
-        int timeout   = std::min(hsc_device_timeout, REPLY_TIMEOUT_MS);
+        int timeout   = hsc_device_timeout >= 0 ? std::min(hsc_device_timeout, REPLY_TIMEOUT_MS) : REPLY_TIMEOUT_MS;
         for (int i = 0; i < MAX_REPLIES; ++i) {
             std::array<uint8_t, MSG_SIZE_READ> response {};
             const auto size = readHIDTimeout(device_handle, response, timeout);
