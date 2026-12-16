@@ -1823,8 +1823,12 @@ void testLogitechProX3AudioCapturedTraffic()
     // Sidetone (0x0604 at index 0x0d): G HUB writes 01 ff <step 0-9>.
     queueBridgeReply(dev.hid, prefix, 0, { 0x0d, 0x00, 0x02 });
     queueBridgeReply(dev.hid, prefix, 0x0d, {});
+    ASSERT_TRUE(dev.canRead(CAP_SIDETONE), "X3 reads sidetone back");
+    ASSERT_TRUE((dev.getAdvertisedCapabilities() & B(CAP_SIDETONE_STATUS)) != 0, "X3 advertises sidetone status");
     auto sidetone = dev.setSidetone(nullptr, 64);
     ASSERT_TRUE(sidetone.hasValue(), "X3 sidetone write");
+    ASSERT_EQ(4, sidetone->device_level, "X3 sidetone write reports the device step");
+    ASSERT_TRUE(!sidetone->is_muted, "X3 sidetone step 4 is not muted");
     assertFrame(dev.hid.writes.back(), { 0x50, 0x23, 0x0b, 0, 3, 0x11, 0, 6, 0, 0x0d, 0x11, 0x01, 0xff, 0x04 }, "X3 sidetone write");
 
     queueBridgeReply(dev.hid, prefix, 0x0d, { 0x01, 0x01, 0x39, 0x04 });

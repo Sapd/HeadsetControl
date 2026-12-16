@@ -162,7 +162,9 @@ public:
             .min_level     = 0,
             .max_level     = 128,
             .device_min    = 0,
-            .device_max    = SIDETONE_DEVICE_MAX
+            .device_max    = SIDETONE_DEVICE_MAX,
+            .is_muted      = mapped == 0,
+            .device_level  = mapped,
         };
     }
 

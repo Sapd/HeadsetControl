@@ -78,9 +78,14 @@ public:
 
     constexpr int getCapabilities() const override
     {
-        return B(CAP_BATTERY_STATUS) | B(CAP_INACTIVE_TIME) | B(CAP_SIDETONE) | B(CAP_SIDETONE_STATUS)
-            | B(CAP_VOICE_PROMPTS) | B(CAP_EQUALIZER_PRESET) | B(CAP_EQUALIZER) | B(CAP_PARAMETRIC_EQUALIZER)
-            | B(CAP_MICROPHONE_VOLUME);
+        return B(CAP_BATTERY_STATUS) | B(CAP_INACTIVE_TIME) | B(CAP_SIDETONE) | B(CAP_VOICE_PROMPTS)
+            | B(CAP_EQUALIZER_PRESET) | B(CAP_EQUALIZER) | B(CAP_PARAMETRIC_EQUALIZER) | B(CAP_MICROPHONE_VOLUME);
+    }
+
+    // Sidetone reads back through getSidetone(); CAP_SIDETONE_STATUS is derived from this.
+    constexpr int getReadableCapabilities() const override
+    {
+        return B(CAP_SIDETONE);
     }
 
     constexpr capability_detail getCapabilityDetail(enum capabilities cap) const override
