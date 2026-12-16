@@ -9,6 +9,7 @@
  */
 
 #include "devices/hid_interface.hpp"
+#include "devices/hyperx_cloud_3.hpp"
 #include "result_types.hpp"
 
 #include <array>
@@ -465,6 +466,24 @@ void testTypicalSetCommandPattern()
     std::cout << "    OK typical set command pattern" << std::endl;
 }
 
+void testCloud3WiredSidetone()
+{
+    class WiredCloud3 final : public HyperXCloud3 {
+        mutable MockHIDInterface hid_;
+        HIDInterface& getHIDInterface() const override { return hid_; }
+    } device;
+
+    for (uint8_t level : std::array<uint8_t, 3> { 0, 64, 128 }) {
+        auto result = device.setSidetone(nullptr, level);
+        ASSERT_TRUE(result.hasValue(), "Cloud III wired sidetone write should succeed");
+        ASSERT_EQ(128, result->max_level, "Sidetone uses the normalized range");
+        ASSERT_EQ(level == 0 ? 0 : 128, result->current_level, "Sidetone is either off or fully on");
+        ASSERT_EQ(1, result->device_max, "The native range is binary");
+        ASSERT_EQ(level > 0, result->device_level, "Native level should match the switch");
+        ASSERT_EQ(level == 0, result->is_muted, "Sidetone is muted only when off");
+    }
+}
+
 void testErrorRecoveryPattern()
 {
     std::cout << "  Testing error recovery pattern..." << std::endl;
@@ -530,6 +549,7 @@ void runAllHIDInterfaceTests()
     std::cout << "\n=== HID Communication Patterns ===" << std::endl;
     runTest("Battery Query Pattern", testTypicalBatteryQueryPattern);
     runTest("Set Command Pattern", testTypicalSetCommandPattern);
+    runTest("Cloud III wired sidetone", testCloud3WiredSidetone);
     runTest("Error Recovery Pattern", testErrorRecoveryPattern);
 
     std::cout << "\n-------------------------------------------------------------------" << std::endl;
