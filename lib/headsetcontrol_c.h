@@ -136,6 +136,12 @@ typedef struct {
  * Other Result Types
  * ============================================================================ */
 
+typedef enum {
+    HSC_SIDETONE_MODE_UNKNOWN = 0, /**< No mode advertised */
+    HSC_SIDETONE_MODE_ON_OFF  = 1, /**< Zero is off; all nonzero settings mean on */
+    HSC_SIDETONE_MODE_LEVELS  = 2, /**< Supports more than one enabled level */
+} hsc_sidetone_mode_t;
+
 typedef struct {
     uint8_t current_level;
     uint8_t min_level;
@@ -370,6 +376,15 @@ HSC_API hsc_result_t hsc_get_battery(hsc_headset_t headset, hsc_battery_t* batte
  * @return HSC_RESULT_OK on success, negative error code on failure
  */
 HSC_API hsc_result_t hsc_get_chatmix(hsc_headset_t headset, hsc_chatmix_t* chatmix);
+
+/**
+ * @brief Get the sidetone control mode without opening a HID connection.
+ *
+ * Works on write-only devices. Returns HSC_SIDETONE_MODE_UNKNOWN for NULL, for
+ * unsupported sidetone, or when the driver has not declared a mode.
+ * Check HSC_CAP_SIDETONE for write support.
+ */
+HSC_API hsc_sidetone_mode_t hsc_get_sidetone_mode(hsc_headset_t headset);
 
 /**
  * @brief Get current sidetone level

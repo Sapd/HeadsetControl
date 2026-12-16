@@ -150,6 +150,14 @@ public:
     [[nodiscard]] Result<ChatmixResult> getChatmix();
 
     /**
+     * @brief Get the device's sidetone control mode without opening a HID connection.
+     *
+     * Works on write-only devices. Returns Unknown if sidetone is unsupported or
+     * the driver has not declared a mode. Check CAP_SIDETONE for write support.
+     */
+    [[nodiscard]] SidetoneMode getSidetoneMode() const;
+
+    /**
      * @brief Get the current sidetone level
      * @return Sidetone info or error
      */

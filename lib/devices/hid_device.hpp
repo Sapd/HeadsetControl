@@ -167,6 +167,16 @@ public:
     virtual void onConnectionClosed(hid_device* /*device_handle*/) const { }
 
     /**
+     * @brief Describe the sidetone control using driver metadata only.
+     *
+     * Overrides must not open a device or perform any HID I/O.
+     */
+    virtual constexpr SidetoneMode getSidetoneMode() const
+    {
+        return SidetoneMode::Unknown;
+    }
+
+    /**
      * @brief Get equalizer presets count
      */
     virtual uint8_t getEqualizerPresetsCount() const

@@ -64,6 +64,11 @@ public:
         return B(CAP_BATTERY_STATUS) | B(CAP_SIDETONE) | B(CAP_INACTIVE_TIME);
     }
 
+    constexpr SidetoneMode getSidetoneMode() const override
+    {
+        return SidetoneMode::OnOff;
+    }
+
 private:
     std::array<uint8_t, WRITE_PACKET_SIZE> buildRequest(uint8_t command, uint8_t payload = 0) const
     {

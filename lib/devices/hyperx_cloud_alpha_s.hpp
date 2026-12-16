@@ -63,6 +63,11 @@ public:
         return B(CAP_SIDETONE) | B(CAP_CHATMIX_STATUS) | B(CAP_MICROPHONE_MUTE_STATUS);
     }
 
+    constexpr SidetoneMode getSidetoneMode() const override
+    {
+        return SidetoneMode::OnOff;
+    }
+
     int getReadableCapabilities() const override
     {
         return B(CAP_SIDETONE);

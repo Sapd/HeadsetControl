@@ -175,6 +175,15 @@ struct BatteryResult {
 };
 
 /**
+ * @brief How a device accepts sidetone settings
+ */
+enum class SidetoneMode : uint8_t {
+    Unknown = 0, // No mode advertised
+    OnOff   = 1, // Zero is off; all nonzero settings mean on
+    Levels  = 2, // Supports more than one enabled level
+};
+
+/**
  * @brief Sidetone information with range
  */
 struct SidetoneResult {

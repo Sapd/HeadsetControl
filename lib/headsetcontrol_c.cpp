@@ -332,6 +332,19 @@ hsc_result_t hsc_get_chatmix(hsc_headset_t headset, hsc_chatmix_t* chatmix)
     return HSC_RESULT_OK;
 }
 
+static_assert(HSC_SIDETONE_MODE_UNKNOWN == static_cast<int>(headsetcontrol::SidetoneMode::Unknown));
+static_assert(HSC_SIDETONE_MODE_ON_OFF == static_cast<int>(headsetcontrol::SidetoneMode::OnOff));
+static_assert(HSC_SIDETONE_MODE_LEVELS == static_cast<int>(headsetcontrol::SidetoneMode::Levels));
+
+hsc_sidetone_mode_t hsc_get_sidetone_mode(hsc_headset_t headset)
+{
+    if (!headset) {
+        return HSC_SIDETONE_MODE_UNKNOWN;
+    }
+
+    return static_cast<hsc_sidetone_mode_t>(static_cast<HeadsetWrapper*>(headset)->headset.getSidetoneMode());
+}
+
 hsc_result_t hsc_get_sidetone(hsc_headset_t headset, hsc_sidetone_status_t* sidetone)
 {
     if (!headset || !sidetone) {

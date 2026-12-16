@@ -47,6 +47,11 @@ public:
         return B(CAP_SIDETONE);
     }
 
+    constexpr SidetoneMode getSidetoneMode() const override
+    {
+        return SidetoneMode::OnOff;
+    }
+
     // Rich Results V2 API
     Result<SidetoneResult> setSidetone(hid_device* device_handle, uint8_t level) override
     {

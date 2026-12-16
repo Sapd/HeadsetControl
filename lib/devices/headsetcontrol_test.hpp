@@ -78,6 +78,11 @@ public:
             | B(CAP_HEADSET_VOLUME) | B(CAP_LIGHT_COLOR);
     }
 
+    constexpr SidetoneMode getSidetoneMode() const override
+    {
+        return SidetoneMode::Levels;
+    }
+
     int getReadableCapabilities() const override
     {
         // Profile 10 can't read anything back
