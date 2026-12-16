@@ -5,6 +5,7 @@
 #include "device.hpp"
 #include "device_utils.hpp"
 #include "hidapi.h"
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -20,6 +21,7 @@ namespace headsetcontrol {
  *
  * This implementation extracts the following data from HID packets:
  * - Battery percentage (0-100%) which seems to be reliable up to an approximate 10% error
+ * - Charging state (verified on the HS80 MAX)
  * - Device status (connected/disconnected)
  * - Sidetone with level mapping (0-128 to device-specific range)
  * - Inactive timer (0-90 minutes range)
@@ -96,12 +98,20 @@ public:
 
         enum battery_status status = BATTERY_UNAVAILABLE;
 
-        uint16_t battery_level_vendor = static_cast<uint16_t>(battery_response[4] | (battery_response[5] << 8));
+        // A truncated reply counts as 0, which is not plausible and requested again
+        const auto parse_level = [&battery_response](size_t size) -> uint16_t {
+            return size < 6 ? 0 : static_cast<uint16_t>(battery_response[4] | (battery_response[5] << 8));
+        };
+        uint16_t battery_level_vendor = parse_level(*battery_read_result);
 
+        // Every process talking to the receiver sees all replies, and they do not say
+        // which property they answer. 1 and 2 are typical replies to other requests
+        // (mic muted, charging state), so a level below 1% is not plausible either.
+        const uint16_t battery_level_vendor_min = 10;
         const uint16_t battery_level_vendor_max = 1000;
         const int battery_level_max_attempts    = 3;
 
-        for (int attempt = 0; attempt < battery_level_max_attempts && (battery_level_vendor == 0 || battery_level_vendor > battery_level_vendor_max); ++attempt) {
+        for (int attempt = 0; attempt < battery_level_max_attempts && (battery_level_vendor < battery_level_vendor_min || battery_level_vendor > battery_level_vendor_max); ++attempt) {
             if (auto result = writeHID(device_handle, battery_request, MSG_SIZE_WRITE); !result) {
                 return result.error();
             }
@@ -109,11 +119,11 @@ public:
             if (!battery_read_result) {
                 return battery_read_result.error();
             }
-            battery_level_vendor = static_cast<uint16_t>(battery_response[4] | (battery_response[5] << 8));
+            battery_level_vendor = parse_level(*battery_read_result);
         }
 
         // Still out of range? report unavailable
-        if (battery_level_vendor == 0 || battery_level_vendor > battery_level_vendor_max) {
+        if (battery_level_vendor < battery_level_vendor_min || battery_level_vendor > battery_level_vendor_max) {
             return BatteryResult {
                 .level_percent = -1,
                 .status        = BATTERY_UNAVAILABLE,
@@ -129,6 +139,12 @@ public:
         enum microphone_status mic_status = MICROPHONE_UNKNOWN;
         if (auto mic = readMicMuteStatus(device_handle); mic && mic->muted) {
             mic_status = MICROPHONE_UP;
+        }
+
+        // Charging state is a separate property. It is advisory: a headset that does
+        // not answer it still reports its level as BATTERY_AVAILABLE.
+        if (isCharging(device_handle)) {
+            status = BATTERY_CHARGING;
         }
 
         // Build result
@@ -389,6 +405,69 @@ private:
         }
 
         return MicMuteStatusResult { .muted = mic_response[4] == 0x01 };
+    }
+
+    bool isCharging(hid_device* device_handle) const
+    {
+        constexpr uint8_t CHARGING         = 0x01;
+        constexpr uint8_t DISCHARGING      = 0x02;
+        constexpr int FLUSH_TIMEOUT_MS     = 5;
+        constexpr int SETTLE_TIMEOUT_MS    = 50;
+        constexpr int REPLY_TIMEOUT_MS     = 500;
+        constexpr int MAX_REPLIES          = 16;
+        constexpr size_t MIN_REPLY_SIZE    = 6;
+        constexpr std::array REPLY_OK_HEAD = std::to_array<uint8_t>({ 0x01, 0x01, 0x02, 0x00 });
+
+        // Drop late replies to earlier requests. Unlike flushHIDBuffer() this gives up
+        // when replies keep coming, the battery level is already known at this point.
+        for (int i = 0;; ++i) {
+            std::array<uint8_t, MSG_SIZE_READ> late_reply {};
+            const auto size = readHIDTimeout(device_handle, late_reply, FLUSH_TIMEOUT_MS);
+            if (!size && size.error().code == DeviceError::Code::Timeout) {
+                break;
+            }
+            if (!size || i == MAX_REPLIES) {
+                return false;
+            }
+        }
+
+        std::array<uint8_t, MSG_SIZE_WRITE> charge_request {
+            0x00, 0x02, HEADSET_ENDPOINT, 0x02, 0x10
+        };
+        if (!writeHID(device_handle, charge_request, MSG_SIZE_WRITE)) {
+            return false;
+        }
+
+        // Packet format:
+        // [0] report ID, [1] 0x01 = relayed from the headset, [2] command echo
+        // [3] status, 0x00 = ok
+        // [4] 0x01 = charging, 0x02 = discharging
+        //
+        // A "mic muted" reply, late or meant for another process, looks the same as
+        // "charging", but nothing looks like "discharging". So "charging" only counts
+        // when no "discharging" follows before the receiver goes quiet.
+        // The level read has shown that the headset answers, so a headset that does
+        // not know this property must not cost the full device timeout on every read,
+        // nor block forever when the timeout is negative (no timeout in hidapi).
+        bool charging = false;
+        int timeout   = hsc_device_timeout >= 0 ? std::min(hsc_device_timeout, REPLY_TIMEOUT_MS) : REPLY_TIMEOUT_MS;
+        for (int i = 0; i < MAX_REPLIES; ++i) {
+            std::array<uint8_t, MSG_SIZE_READ> response {};
+            const auto size = readHIDTimeout(device_handle, response, timeout);
+            if (!size) {
+                return charging && size.error().code == DeviceError::Code::Timeout;
+            }
+            timeout = SETTLE_TIMEOUT_MS;
+
+            if (*size < MIN_REPLY_SIZE || !std::equal(REPLY_OK_HEAD.begin(), REPLY_OK_HEAD.end(), response.begin()) || response[5] != 0) {
+                continue;
+            }
+            if (response[4] == DISCHARGING) {
+                return false;
+            }
+            charging = charging || response[4] == CHARGING;
+        }
+        return false; // never went quiet
     }
 
     Result<void> flushHIDBuffer(hid_device* device_handle) const

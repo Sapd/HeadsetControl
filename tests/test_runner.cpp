@@ -34,6 +34,7 @@ void runAllSonyPulse3DTests();
 void runAllSennheiserGSP370Tests();
 void runAllEposH3ProHybridTests();
 void runAllCorsairVirtuosoTests();
+void runAllCorsairVoidV2WTests();
 void runAllRazerBlackSharkV2ProPSTests();
 void runAllMchoseTests();
 void runAllMdrpGM01ProTests();
@@ -90,6 +91,7 @@ int main()
         headsetcontrol::testing::runAllSennheiserGSP370Tests();
         headsetcontrol::testing::runAllEposH3ProHybridTests();
         headsetcontrol::testing::runAllCorsairVirtuosoTests();
+        headsetcontrol::testing::runAllCorsairVoidV2WTests();
         headsetcontrol::testing::runAllRazerBlackSharkV2ProPSTests();
         headsetcontrol::testing::runAllMchoseTests();
         headsetcontrol::testing::runAllMdrpGM01ProTests();
