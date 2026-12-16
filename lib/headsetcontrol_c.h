@@ -794,7 +794,7 @@ HSC_API int hsc_get_device_timeout(void);
  * - 6: Full battery (100%, 720 min to empty); headset volume settable only
  * - 7: Low battery (10%, 72 min to empty)
  * - 8: Charging, level not yet reported (level -1, BATTERY_CHARGING)
- * - 9: Reserved (default fallback: 42%, available)
+ * - 9: Battery only (42%, available), no sidetone
  * - 10: Limited capabilities (sidetone, lights, battery only; nothing readable)
  *
  * @param profile Profile number

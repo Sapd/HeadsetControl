@@ -146,6 +146,11 @@ public:
         return B(CAP_SIDETONE) | B(CAP_BATTERY_STATUS);
     }
 
+    constexpr SidetoneMode getSidetoneMode() const override
+    {
+        return SidetoneMode::OnOff;
+    }
+
     // Optional: capabilities from getCapabilities() that can also be read back.
     // Implement the matching getter (CAP_SIDETONE -> getSidetone()). A device
     // with CAP_SIDETONE here reports CAP_SIDETONE_STATUS automatically.
@@ -184,6 +189,18 @@ public:
 ```
 
 ## Step 2: Implement Device Features
+
+### Choosing a sidetone control
+
+If your driver supports `CAP_SIDETONE`, override `getSidetoneMode()` so clients
+can choose a control before opening a HID connection. Return `SidetoneMode::OnOff`
+when zero turns sidetone off and every positive value turns it on. Clients
+can then show a switch and write 0 or 128. Use `SidetoneMode::Levels` for
+adjustable sidetone. If the behavior is unverified, leave the default
+`SidetoneMode::Unknown`.
+
+The mode also applies to write-only devices. Only include `CAP_SIDETONE` in
+`getReadableCapabilities()` if the device can report its current setting.
 
 ### Using HID Communication
 

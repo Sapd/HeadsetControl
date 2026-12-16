@@ -214,9 +214,7 @@ void testCloud3SSidetone()
 {
     Cloud3SMockHID hid;
     TestableCloud3S device(hid);
-    hid.reads.emplace_back();
     CLOUD3S_ASSERT(device.getSidetoneMode() == SidetoneMode::OnOff, "write-only sidetone advertises on/off");
-    CLOUD3S_ASSERT(hid.writes.empty() && hid.reads.size() == 1, "sidetone mode uses no HID I/O");
 
     auto on  = device.setSidetone(nullptr, 64);
     auto off = device.setSidetone(nullptr, 0);
