@@ -43,6 +43,7 @@ const Reply LEVEL_38    = { 0x01, 0x01, 0x02, 0x00, 0x7c, 0x01, 0x00, 0x00 };
 const Reply CHARGING    = { 0x01, 0x01, 0x02, 0x00, 0x01, 0x00, 0x00, 0x00 }; // cable plugged in
 const Reply DISCHARGING = { 0x01, 0x01, 0x02, 0x00, 0x02, 0x00, 0x00, 0x00 }; // cable unplugged
 const Reply MIC_MUTED   = { 0x01, 0x01, 0x02, 0x00, 0x01, 0x00, 0x00, 0x00 }; // same bytes as CHARGING
+const Reply LEVEL_25_7  = { 0x01, 0x01, 0x02, 0x00, 0x01, 0x01, 0x00, 0x00 }; // low byte as CHARGING
 
 /// Answers each request by its target and property; requests without a reply time out
 class VoidV2WMockHID final : public HIDInterface {
@@ -60,6 +61,7 @@ public:
     bool error_after_charge    = false; // HID error instead of a timeout once the charge state was read
     bool endless_after_mic     = false; // replies never stop once the mic state was requested
     size_t extra_charge_copies = 0; // repeat the charge state reply this many times
+    std::vector<int> charge_read_timeouts; // timeouts of the reads after the charge request
 
     Result<void> write(hid_device*, std::span<const uint8_t> data) override
     {
@@ -82,8 +84,11 @@ public:
         return write(handle, data);
     }
 
-    Result<size_t> readTimeout(hid_device*, std::span<uint8_t> data, int) override
+    Result<size_t> readTimeout(hid_device*, std::span<uint8_t> data, int timeout_ms) override
     {
+        if (charge_requested_)
+            charge_read_timeouts.push_back(timeout_ms);
+
         if (error_after_charge && charge_requested_ && pending.empty())
             return DeviceError::hidError("Simulated HID read error");
 
@@ -284,6 +289,31 @@ void testVoidV2WChargingNeedsQuiet()
     std::cout << "    OK charging needs quiet" << std::endl;
 }
 
+void testVoidV2WChargeStateUnanswered()
+{
+    std::cout << "  Testing a headset that does not answer the charge state..." << std::endl;
+
+    // No reply to property 0x10: waits a short time, not the full device timeout
+    VoidV2WMockHID silent;
+    TestableVoidV2W silent_device(silent);
+    auto battery = silent_device.getBattery(nullptr);
+    VOID_V2W_ASSERT(battery.hasValue() && battery->level_percent == 38 && battery->status == BATTERY_AVAILABLE,
+        "no charge reply means not known to be charging");
+    VOID_V2W_ASSERT(!silent.charge_read_timeouts.empty(), "the charge state should be read");
+    VOID_V2W_ASSERT(std::ranges::all_of(silent.charge_read_timeouts, [](int timeout_ms) { return timeout_ms <= 500; }),
+        "the charge reply should not wait the full device timeout");
+
+    // A level reply meant for another process has the low byte of "charging"
+    VoidV2WMockHID stray_level;
+    TestableVoidV2W stray_level_device(stray_level);
+    stray_level.stray[PROP_CHARGE] = LEVEL_25_7;
+    battery                        = stray_level_device.getBattery(nullptr);
+    VOID_V2W_ASSERT(battery.hasValue() && battery->status == BATTERY_AVAILABLE,
+        "a level reply must not be read as \"charging\"");
+
+    std::cout << "    OK unanswered charge state" << std::endl;
+}
+
 void runAllCorsairVoidV2WTests()
 {
     std::cout << "\n=== Corsair Wireless V2 Tests ===" << std::endl;
@@ -293,6 +323,7 @@ void runAllCorsairVoidV2WTests()
     testVoidV2WTruncatedLevel();
     testVoidV2WRepliesToOtherProcesses();
     testVoidV2WChargingNeedsQuiet();
+    testVoidV2WChargeStateUnanswered();
     std::cout << "  Corsair Wireless V2 tests passed" << std::endl;
 }
 

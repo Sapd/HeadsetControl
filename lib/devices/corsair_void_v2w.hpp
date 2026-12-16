@@ -413,6 +413,7 @@ private:
         constexpr uint8_t DISCHARGING      = 0x02;
         constexpr int FLUSH_TIMEOUT_MS     = 5;
         constexpr int SETTLE_TIMEOUT_MS    = 50;
+        constexpr int REPLY_TIMEOUT_MS     = 500;
         constexpr int MAX_REPLIES          = 16;
         constexpr size_t MIN_REPLY_SIZE    = 6;
         constexpr std::array REPLY_OK_HEAD = std::to_array<uint8_t>({ 0x01, 0x01, 0x02, 0x00 });
@@ -445,8 +446,10 @@ private:
         // A "mic muted" reply, late or meant for another process, looks the same as
         // "charging", but nothing looks like "discharging". So "charging" only counts
         // when no "discharging" follows before the receiver goes quiet.
+        // The level read has shown that the headset answers, so a headset that does
+        // not know this property must not cost the full device timeout on every read.
         bool charging = false;
-        int timeout   = hsc_device_timeout;
+        int timeout   = std::min(hsc_device_timeout, REPLY_TIMEOUT_MS);
         for (int i = 0; i < MAX_REPLIES; ++i) {
             std::array<uint8_t, MSG_SIZE_READ> response {};
             const auto size = readHIDTimeout(device_handle, response, timeout);
