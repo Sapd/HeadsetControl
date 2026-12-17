@@ -3143,24 +3143,16 @@ void testCorsairVoidLightsWire()
     const std::vector<uint8_t> expected_mode_query { 0xC9, 0x65 };
     const std::vector<uint8_t> expected_hw_mode { 0xC8, 0x00, 0x00 };
     const std::vector<uint8_t> expected_led_off {
-        0xCB, 0x06,
-        0x26, 0x00,
-        0x27, 0x00,
-        0x28, 0x00,
-        0x29, 0x00,
-        0x2C, 0x00,
-        0x2D, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+        0xCB, 0x01,
+        0x05, 0x30,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
     };
     const std::vector<uint8_t> expected_led_on {
-        0xCB, 0x06,
-        0x26, 0xAF,
-        0x27, 0xAF,
-        0x28, 0xAF,
-        0x29, 0xAF,
-        0x2C, 0xAF,
-        0x2D, 0xAF,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+        0xCB, 0x01,
+        0x05, 0xFF,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
     };
 
     // 1. Already in hardware mode (captured 0x65 reply from 1b1c:0a55): turning lights OFF
@@ -3172,11 +3164,11 @@ void testCorsairVoidLightsWire()
         ASSERT_TRUE(result.hasValue() && !result->enabled, "Lights OFF in hardware mode should succeed");
         ASSERT_EQ(2u, dev.hid.writes.size(), "Hardware mode should send mode query + 0xCB without 0xC8");
         ASSERT_TRUE(dev.hid.writes[0] == expected_mode_query, "First write should query report 0x65");
-        ASSERT_TRUE(dev.hid.writes[1] == expected_led_off, "Second write should zero earcup LP55231 currents");
+        ASSERT_TRUE(dev.hid.writes[1] == expected_led_off, "Second write should gate off earcup LP55231 outputs");
         ASSERT_EQ(0u, dev.settles.size(), "No settle delay needed when already in hardware mode");
     }
 
-    // 2. Already in hardware mode: turning lights ON restores 0xAF current
+    // 2. Already in hardware mode: turning lights ON re-enables all LP55231 outputs
     {
         TestableCorsairVoid dev;
         dev.hid.replies.push_back(std::vector<uint8_t> { 0x65, 0x00, 0x00 });
@@ -3185,7 +3177,7 @@ void testCorsairVoidLightsWire()
         ASSERT_TRUE(result.hasValue() && result->enabled, "Lights ON in hardware mode should succeed");
         ASSERT_EQ(2u, dev.hid.writes.size(), "Hardware mode ON should send mode query + 0xCB");
         ASSERT_TRUE(dev.hid.writes[0] == expected_mode_query, "First write should query report 0x65");
-        ASSERT_TRUE(dev.hid.writes[1] == expected_led_on, "Second write should restore earcup LP55231 currents to 0xAF");
+        ASSERT_TRUE(dev.hid.writes[1] == expected_led_on, "Second write should re-enable all LP55231 outputs (0xFF)");
         ASSERT_EQ(0u, dev.settles.size(), "No settle delay needed when already in hardware mode");
     }
 
@@ -3199,12 +3191,12 @@ void testCorsairVoidLightsWire()
         ASSERT_EQ(3u, dev.hid.writes.size(), "Software mode should send query + 0xC8 hw mode + 0xCB");
         ASSERT_TRUE(dev.hid.writes[0] == expected_mode_query, "First write should query report 0x65");
         ASSERT_TRUE(dev.hid.writes[1] == expected_hw_mode, "Second write should restore hardware mode (0xC8 0x00 0x00)");
-        ASSERT_TRUE(dev.hid.writes[2] == expected_led_off, "Third write should zero earcup LP55231 currents");
+        ASSERT_TRUE(dev.hid.writes[2] == expected_led_off, "Third write should gate off earcup LP55231 outputs");
         ASSERT_EQ(1u, dev.settles.size(), "Restoring hardware mode should settle once");
-        ASSERT_EQ(150, dev.settles[0].count(), "Hardware mode settle delay should be 150ms");
+        ASSERT_EQ(400, dev.settles[0].count(), "Hardware mode settle delay should be 400ms");
     }
 
-    // 4. Unsolicited 0x64 status report (captured from 1b1c:0a55) before 0x65 reply
+    // 4a. Unsolicited 0x64 status report (captured from 1b1c:0a55) before 0x65 hardware-mode reply
     {
         TestableCorsairVoid dev;
         dev.hid.replies.push_back(std::vector<uint8_t> { 0x64, 0x00, 0xae, 0xb1, 0x01 });
@@ -3215,6 +3207,21 @@ void testCorsairVoidLightsWire()
         ASSERT_EQ(2u, dev.hid.writes.size(), "Skipping 0x64 should recognize hardware mode without sending 0xC8");
         ASSERT_TRUE(dev.hid.writes[1] == expected_led_off, "Should send LP55231 earcup-off packet");
         ASSERT_EQ(0u, dev.settles.size(), "No settle delay after recognizing hardware mode");
+    }
+
+    // 4b. Unsolicited 0x64 status report before 0x65 software-mode reply (65 01 00)
+    {
+        TestableCorsairVoid dev;
+        dev.hid.replies.push_back(std::vector<uint8_t> { 0x64, 0x00, 0xae, 0xb1, 0x01 });
+        dev.hid.replies.push_back(std::vector<uint8_t> { 0x65, 0x01, 0x00 });
+
+        auto result = dev.setLights(nullptr, false);
+        ASSERT_TRUE(result.hasValue() && !result->enabled, "Should skip 0x64, see software mode, and recover");
+        ASSERT_EQ(3u, dev.hid.writes.size(), "Software mode after 0x64 should send query + 0xC8 hw mode + 0xCB");
+        ASSERT_TRUE(dev.hid.writes[1] == expected_hw_mode, "Second write should restore hardware mode (0xC8 0x00 0x00)");
+        ASSERT_TRUE(dev.hid.writes[2] == expected_led_off, "Third write should gate off earcup LP55231 outputs");
+        ASSERT_EQ(1u, dev.settles.size(), "Should settle once after restoring hardware mode");
+        ASSERT_EQ(400, dev.settles[0].count(), "Hardware mode settle delay should be 400ms");
     }
 
     // 5. Mode query timeout falls back safely to sending hardware mode + settle + 0xCB
@@ -3229,7 +3236,7 @@ void testCorsairVoidLightsWire()
         ASSERT_EQ(1u, dev.settles.size(), "Fallback should settle after sending 0xC8");
     }
 
-    // 6. Write failure propagates error without further write attempts
+    // 6a. Write failure on 1st write (0xC9 0x65) propagates error without further attempts
     {
         TestableCorsairVoid dev;
         dev.hid.fail_on_write = 1;
@@ -3238,6 +3245,32 @@ void testCorsairVoidLightsWire()
         ASSERT_TRUE(result.hasError(), "HID write failure on mode query must propagate error");
         ASSERT_EQ(1u, dev.hid.write_attempts, "Must stop after the single failed write attempt");
         ASSERT_EQ(0u, dev.hid.writes.size(), "No successful writes should be recorded");
+    }
+
+    // 6b. Write failure on 2nd write (0xC8 hardware mode) propagates without settle or 0xCB
+    {
+        TestableCorsairVoid dev;
+        dev.hid.replies.push_back(std::vector<uint8_t> { 0x65, 0x01, 0x00 });
+        dev.hid.fail_on_write = 2;
+
+        auto result = dev.setLights(nullptr, false);
+        ASSERT_TRUE(result.hasError(), "HID write failure on 0xC8 must propagate error");
+        ASSERT_EQ(2u, dev.hid.write_attempts, "Must stop after failing on the 2nd write (0xC8)");
+        ASSERT_EQ(1u, dev.hid.writes.size(), "Only the 1st write (0xC9 0x65) should have succeeded");
+        ASSERT_EQ(0u, dev.settles.size(), "Must not settle when 0xC8 write fails");
+    }
+
+    // 6c. Write failure on 3rd write (0xCB LP55231 packet) propagates error
+    {
+        TestableCorsairVoid dev;
+        dev.hid.replies.push_back(std::vector<uint8_t> { 0x65, 0x01, 0x00 });
+        dev.hid.fail_on_write = 3;
+
+        auto result = dev.setLights(nullptr, false);
+        ASSERT_TRUE(result.hasError(), "HID write failure on 0xCB must propagate error");
+        ASSERT_EQ(3u, dev.hid.write_attempts, "Should attempt query, 0xC8, and failing 0xCB");
+        ASSERT_EQ(2u, dev.hid.writes.size(), "First two writes should have succeeded");
+        ASSERT_EQ(1u, dev.settles.size(), "Settle runs after successful 0xC8 before 0xCB fails");
     }
 
     // 7. Non-timeout HID read error propagates without falling through to 0xC8/0xCB
@@ -3263,6 +3296,59 @@ void testCorsairVoidLightsWire()
         ASSERT_TRUE(battery.hasValue(), "getBattery should skip stale 0x65 reply and parse 0x64");
         ASSERT_EQ(46, battery->level_percent, "Battery level should be 46% (0xae & 0x7f)");
         ASSERT_EQ(MICROPHONE_UP, battery->mic_status, "Mic up flag (0x80) should be decoded");
+    }
+
+    // 9. Short 0x65 reply (< 2 bytes) falls back safely to sending hardware mode + settle + 0xCB
+    {
+        TestableCorsairVoid dev;
+        dev.hid.replies.push_back(std::vector<uint8_t> { 0x65 });
+
+        auto result = dev.setLights(nullptr, false);
+        ASSERT_TRUE(result.hasValue() && !result->enabled, "Short 0x65 reply should fall back safely");
+        ASSERT_EQ(3u, dev.hid.writes.size(), "Short 0x65 should trigger query + 0xC8 hw mode + 0xCB");
+        ASSERT_TRUE(dev.hid.writes[1] == expected_hw_mode, "Second write should send 0xC8 0x00 0x00");
+        ASSERT_TRUE(dev.hid.writes[2] == expected_led_off, "Third write should send LP55231 earcup-off packet");
+        ASSERT_EQ(1u, dev.settles.size(), "Short 0x65 fallback should settle once");
+    }
+
+    // 10. Short 0x64 reply (< 5 bytes) in getBattery is skipped, and fails with timeout if no valid 0x64 arrives
+    {
+        TestableCorsairVoid dev;
+        dev.hid.replies.push_back(std::vector<uint8_t> { 0x64, 0x00, 0xae });
+        dev.hid.replies.push_back(std::vector<uint8_t> { 0x64, 0x00, 0xae, 0xb1, 0x01 });
+
+        auto battery = dev.getBattery(nullptr);
+        ASSERT_TRUE(battery.hasValue(), "getBattery should skip short 0x64 and parse valid 5-byte 0x64");
+        ASSERT_EQ(46, battery->level_percent, "Battery level from valid 5-byte 0x64 should be 46%");
+    }
+    {
+        TestableCorsairVoid dev;
+        for (int i = 0; i < 5; ++i) {
+            dev.hid.replies.push_back(std::vector<uint8_t> { 0x64, 0x00, 0xae });
+        }
+
+        auto battery = dev.getBattery(nullptr);
+        ASSERT_TRUE(battery.hasError(), "getBattery must fail when only short 0x64 replies arrive");
+        ASSERT_EQ(static_cast<int>(DeviceError::Code::Timeout), static_cast<int>(battery.error().code),
+            "Repeated short 0x64 replies should report Timeout");
+    }
+
+    // 11. HS70 models (0x0a38, 0x0a4f) keep legacy 0xC8 lights command (no LP55231 earcups)
+    for (uint16_t hs70_pid : { CorsairVoidRich::PID_HS70_WIRELESS, CorsairVoidRich::PID_HS70_PRO }) {
+        TestableCorsairVoid dev;
+        dev.setMatchedProductId(hs70_pid);
+
+        const std::vector<uint8_t> expected_legacy_off { 0xC8, 0x01, 0x00 };
+        auto off = dev.setLights(nullptr, false);
+        ASSERT_TRUE(off.hasValue() && !off->enabled, "HS70 legacy lights OFF should succeed");
+        ASSERT_EQ(1u, dev.hid.writes.size(), "HS70 should send only a single 0xC8 packet");
+        ASSERT_TRUE(dev.hid.writes[0] == expected_legacy_off, "HS70 OFF should send {0xC8, 0x01, 0x00}");
+        ASSERT_EQ(0u, dev.settles.size(), "HS70 legacy path should not settle");
+
+        auto on = dev.setLights(nullptr, true);
+        ASSERT_TRUE(on.hasValue() && on->enabled, "HS70 legacy lights ON should succeed");
+        ASSERT_EQ(2u, dev.hid.writes.size(), "HS70 ON should send a single 0xC8 packet");
+        ASSERT_TRUE(dev.hid.writes[1] == expected_hw_mode, "HS70 ON should send {0xC8, 0x00, 0x00}");
     }
 
     std::cout << "    [OK] Corsair Void lights wire protocol verified" << std::endl;

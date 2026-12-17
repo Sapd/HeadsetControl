@@ -25,6 +25,9 @@ namespace headsetcontrol {
  */
 class CorsairVoidRich : public CorsairDevice {
 public:
+    static constexpr uint16_t PID_HS70_WIRELESS = 0x0a38;
+    static constexpr uint16_t PID_HS70_PRO      = 0x0a4f;
+
     static constexpr std::array<uint16_t, 18> SUPPORTED_PRODUCT_IDS {
         0x1b1c, 0x1b27, 0x0a14, 0x0a16, 0x0a17, 0x0a1d, 0x0a1a,
         0x1b2a, 0x1b23, 0x1b29, 0x0a55, 0x0a51, 0x0a52, 0x0a38,
@@ -211,11 +214,23 @@ public:
 
     Result<LightsResult> setLights(hid_device* device_handle, bool on) override
     {
+        // HS70 models have no RGB earcups and are not confirmed to use the LP55231 layout;
+        // keep the legacy 0xC8 command for them.
+        const uint16_t pid = getMatchedProductId();
+        if (pid == PID_HS70_WIRELESS || pid == PID_HS70_PRO) {
+            std::array<uint8_t, 3> data { 0xC8, static_cast<uint8_t>(on ? 0x00 : 0x01), 0x00 };
+            if (auto result = writeHID(device_handle, data); !result) {
+                return result.error();
+            }
+            return LightsResult {
+                .enabled = on
+            };
+        }
+
         // Query current mode via report 0x65 (mirrors 0xC8: 0x00 = hardware mode, 0x01 = software mode)
-        constexpr int MODE_QUERY_TIMEOUT_MS       = 200;
-        constexpr int MAX_MODE_READ_ATTEMPTS      = 3;
-        constexpr uint8_t LP55231_DEFAULT_CURRENT = 0xAF; // 17.5 mA
-        constexpr auto HW_MODE_SETTLE_DELAY       = std::chrono::milliseconds(150);
+        constexpr int MODE_QUERY_TIMEOUT_MS  = 200;
+        constexpr int MAX_MODE_READ_ATTEMPTS = 3;
+        constexpr auto HW_MODE_SETTLE_DELAY  = std::chrono::milliseconds(400);
 
         std::array<uint8_t, 2> mode_request { 0xC9, 0x65 };
         if (auto result = writeHID(device_handle, mode_request); !result) {
@@ -252,18 +267,19 @@ public:
             settle(HW_MODE_SETTLE_DELAY);
         }
 
-        // Report 0xCB writes directly to the internal TI LP55231 9-channel LED driver:
-        //   Earcup RGB channels: D1=0x26, D2=0x27, D3=0x28, D4=0x29, D7=0x2C, D8=0x2D
-        //   Mic/InfoMic channels: D5=0x2A, D6=0x2B, D9=0x2E (left untouched)
-        const uint8_t current = on ? LP55231_DEFAULT_CURRENT : 0x00;
+        // Report 0xCB writes directly to the internal TI LP55231 9-channel LED driver.
+        // Register 0x05 (Output On/Off Control LSB) gates channels D1..D8 (D9 is in 0x04):
+        //   Earcup RGB channels: D1..D4 (bits 0..3), D7..D8 (bits 6..7)
+        //   Mic/InfoMic channels: D5..D6 (bits 4..5, mask 0x30) and D9 in 0x04 (untouched)
+        // Gating the outputs instead of overwriting current registers preserves the exact
+        // factory power-on brightness across all Corsair Void variants.
+        constexpr uint8_t LP55231_REG_OUTPUT_CTRL_LSB = 0x05;
+        constexpr uint8_t LP55231_EARCUPS_OFF_MASK    = 0x30;
+        constexpr uint8_t LP55231_ALL_OUTPUTS_ON_MASK = 0xFF;
+
         std::array<uint8_t, 20> led_data {
-            0xCB, 0x06,
-            0x26, current,
-            0x27, current,
-            0x28, current,
-            0x29, current,
-            0x2C, current,
-            0x2D, current
+            0xCB, 0x01,
+            LP55231_REG_OUTPUT_CTRL_LSB, on ? LP55231_ALL_OUTPUTS_ON_MASK : LP55231_EARCUPS_OFF_MASK
         };
 
         if (auto result = writeHID(device_handle, led_data); !result) {
