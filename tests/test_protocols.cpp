@@ -1869,6 +1869,50 @@ void testLogitechProX3AudioCapturedTraffic()
     ASSERT_TRUE(dev.hid.replies.empty(), "Captured replies consumed");
 }
 
+/// A reply cut short: the frame's own length byte claims more bytes than the read delivered.
+static std::vector<uint8_t> truncatedCenturionFrame(std::span<const uint8_t> prefix, std::vector<uint8_t> payload, size_t missing)
+{
+    auto frame = centurionFrame(prefix, payload);
+    frame.resize(prefix.size() + 2 + payload.size() - missing);
+    return frame;
+}
+
+void testLogitechCenturionShortReads()
+{
+    const auto prefix = std::span<const uint8_t>(LogitechGProX3Lightspeed::FRAME_PREFIX);
+
+    // Direct reply (Root.getFeature) missing its last byte
+    {
+        TestableProX3 dev;
+        dev.hid.replies.push_back(truncatedCenturionFrame(prefix, { 0x00, 0x01, 0x03, 0x00, 0x01 }, 1));
+        auto status = dev.getSidetone(nullptr);
+        ASSERT_TRUE(status.hasError() && status.error().code == DeviceError::Code::ProtocolError,
+            "A short direct reply is a protocol error");
+    }
+
+    // Bridge reply (sidetone read) missing its last two parameters: they must not read as 0
+    {
+        TestableProX3 dev;
+        dev.hid.replies.push_back(centurionFrame(prefix, { 0x00, 0x01, 0x03, 0x00, 0x01 }));
+        queueBridgeReply(dev.hid, prefix, 0, { 0x0d, 0x00, 0x02 });
+        dev.hid.replies.push_back(centurionFrame(prefix, { 0x03, 0x11 }));
+        dev.hid.replies.push_back(truncatedCenturionFrame(prefix, { 0x03, 0x10, 0x00, 0x07, 0x00, 0x0d, 0x01, 0x01, 0x01, 0x39, 0x04 }, 2));
+        auto status = dev.getSidetone(nullptr);
+        ASSERT_TRUE(status.hasError() && status.error().code == DeviceError::Code::ProtocolError,
+            "A short bridge reply is a protocol error, not sidetone 0");
+    }
+
+    // The same replies at full length still parse
+    {
+        TestableProX3 dev;
+        dev.hid.replies.push_back(centurionFrame(prefix, { 0x00, 0x01, 0x03, 0x00, 0x01 }));
+        queueBridgeReply(dev.hid, prefix, 0, { 0x0d, 0x00, 0x02 });
+        queueBridgeReply(dev.hid, prefix, 0x0d, { 0x01, 0x01, 0x39, 0x04 });
+        auto status = dev.getSidetone(nullptr);
+        ASSERT_TRUE(status.hasValue() && status->device_level == 4, "Full-length replies still parse");
+    }
+}
+
 void testLogitechProX3CapturedTraffic()
 {
     const auto prefix = LogitechGProX3Lightspeed::FRAME_PREFIX;
@@ -3288,6 +3332,7 @@ void runAllProtocolTests()
     runTest("Logitech Centurion Connection Status", testCenturionConnectionStatusHelpers);
     runTest("Logitech G PRO X 3 Captured Traffic", testLogitechProX3CapturedTraffic);
     runTest("Logitech G PRO X 3 Audio Captured Traffic", testLogitechProX3AudioCapturedTraffic);
+    runTest("Logitech Centurion Short Reads", testLogitechCenturionShortReads);
     runTest("Logitech G PRO X 3 Equalizer Presets", testLogitechProX3EqualizerPresets);
     runTest("Logitech ASTRO A20 X Captured Traffic", testLogitechAstroA20XCapturedTraffic);
     runTest("Logitech ASTRO A20 X Wireless Captured Traffic", testLogitechAstroA20XWirelessCapturedTraffic);
