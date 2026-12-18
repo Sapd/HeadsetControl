@@ -3286,7 +3286,7 @@ void testCorsairVoidLightsWire()
         ASSERT_EQ(0u, dev.settles.size(), "No settle after read error");
     }
 
-    // 8. getBattery discards a queued stale 0x65 mode reply before parsing 0x64
+    // 8a. getBattery discards a queued stale 0x65 mode reply before parsing 0x64
     {
         TestableCorsairVoid dev;
         dev.hid.replies.push_back(std::vector<uint8_t> { 0x65, 0x00, 0x00 });
@@ -3296,6 +3296,18 @@ void testCorsairVoidLightsWire()
         ASSERT_TRUE(battery.hasValue(), "getBattery should skip stale 0x65 reply and parse 0x64");
         ASSERT_EQ(46, battery->level_percent, "Battery level should be 46% (0xae & 0x7f)");
         ASSERT_EQ(MICROPHONE_UP, battery->mic_status, "Mic up flag (0x80) should be decoded");
+    }
+
+    // 8b. getBattery discards a 5-byte non-0x64 report (captured 0x66 reply from 1b1c:0a55) before parsing 0x64
+    {
+        TestableCorsairVoid dev;
+        dev.hid.replies.push_back(std::vector<uint8_t> { 0x66, 0x00, 0x08, 0x00, 0x08 });
+        dev.hid.replies.push_back(std::vector<uint8_t> { 0x64, 0x00, 0xae, 0xb1, 0x01 });
+
+        auto battery = dev.getBattery(nullptr);
+        ASSERT_TRUE(battery.hasValue(), "getBattery should skip 5-byte non-0x64 report and parse 0x64");
+        ASSERT_EQ(46, battery->level_percent, "Battery level should come from 0x64 (46%), not 0x66");
+        ASSERT_EQ(MICROPHONE_UP, battery->mic_status, "Mic status should come from 0x64, not 0x66");
     }
 
     // 9. Short 0x65 reply (< 2 bytes) falls back safely to sending hardware mode + settle + 0xCB
