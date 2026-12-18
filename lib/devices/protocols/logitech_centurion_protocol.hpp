@@ -117,7 +117,9 @@ protected:
                 return read_result.error();
             }
 
-            auto payload_result = extractCenturionPayload(response, prefix);
+            // Only the bytes read: a frame longer than the read must not be completed
+            // with the zero padding of the buffer
+            auto payload_result = extractCenturionPayload(std::span(response).first(*read_result), prefix);
             if (!payload_result) {
                 return payload_result.error();
             }
@@ -624,7 +626,9 @@ private:
                 return read_result.error();
             }
 
-            auto payload_result = extractCenturionPayload(response, prefix);
+            // Only the bytes read: a frame longer than the read must not be completed
+            // with the zero padding of the buffer
+            auto payload_result = extractCenturionPayload(std::span(response).first(*read_result), prefix);
             if (!payload_result) {
                 return payload_result.error();
             }
