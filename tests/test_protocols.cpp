@@ -2259,6 +2259,14 @@ void testG325SettingsWire()
         ASSERT_TRUE(sidetone.hasValue(), "Sidetone write should succeed");
         assertFrame(dev.hid.writes.back(), { 0x50, 0x23, 0x0b, 0x00, 0x03, 0x11, 0x00, 0x06, 0x00, 0x08, 0x11, 0x00, 0xff, 0x04 },
             "Sidetone write addresses microphone 0x00");
+        ASSERT_EQ(4, static_cast<int>(sidetone->device_level), "-s 64 is reported as step 4");
+        ASSERT_TRUE(!sidetone->is_muted, "Step 4 is not muted");
+
+        queueBridgeReply(dev.hid, prefix, 0x08, {});
+        auto off = dev.setSidetone(nullptr, 0);
+        ASSERT_TRUE(off.hasValue(), "Sidetone off should succeed");
+        ASSERT_EQ(0, static_cast<int>(off->device_level), "-s 0 is reported as step 0");
+        ASSERT_TRUE(off->is_muted, "Step 0 is reported as muted");
     }
     {
         // Auto-sleep is one byte on the G325 (captured read: 1e), so it is written without a prior read.
