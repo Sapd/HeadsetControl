@@ -29,7 +29,7 @@ namespace headsetcontrol {
  * - Profile 6: Full battery; headset volume settable but not readable
  * - Profile 7: Low battery
  * - Profile 8: Charging, level not yet reported
- * - Profile 9: Reserved
+ * - Profile 9: Battery only, no sidetone
  * - Profile 10: Limited capabilities (sidetone, lights, battery only)
  */
 class HeadsetControlTest : public HIDDevice {
@@ -61,6 +61,11 @@ public:
 
     int getCapabilities() const override
     {
+        // The driver still declares Levels, but this profile lacks sidetone.
+        if (test_profile == 9) {
+            return B(CAP_BATTERY_STATUS);
+        }
+
         // Profile 10 has limited capabilities
         if (test_profile == 10) {
             return B(CAP_SIDETONE) | B(CAP_LIGHTS) | B(CAP_BATTERY_STATUS);
@@ -78,10 +83,14 @@ public:
             | B(CAP_HEADSET_VOLUME) | B(CAP_LIGHT_COLOR);
     }
 
+    constexpr SidetoneMode getSidetoneMode() const override
+    {
+        return SidetoneMode::Levels;
+    }
+
     int getReadableCapabilities() const override
     {
-        // Profile 10 can't read anything back
-        if (test_profile == 10) {
+        if (test_profile == 9 || test_profile == 10) {
             return 0;
         }
 

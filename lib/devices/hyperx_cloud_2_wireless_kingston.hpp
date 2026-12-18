@@ -64,10 +64,15 @@ public:
         return B(CAP_BATTERY_STATUS) | B(CAP_SIDETONE) | B(CAP_INACTIVE_TIME);
     }
 
+    constexpr SidetoneMode getSidetoneMode() const override
+    {
+        return SidetoneMode::OnOff;
+    }
+
 private:
     std::array<uint8_t, WRITE_PACKET_SIZE> buildRequest(uint8_t command, uint8_t payload = 0) const
     {
-        std::array<uint8_t, WRITE_PACKET_SIZE> request { };
+        std::array<uint8_t, WRITE_PACKET_SIZE> request {};
         request[0]  = 0x06;
         request[1]  = 0x00;
         request[2]  = 0x02;
@@ -90,7 +95,7 @@ private:
 
     void prepareDevice(hid_device* device_handle) const
     {
-        std::array<uint8_t, 64> input_report { };
+        std::array<uint8_t, 64> input_report {};
         input_report[0] = 0x06;
         // Attempt to read input report before writing (may fail, ignore error)
         [[maybe_unused]] auto _ = getInputReport(device_handle, input_report);
@@ -108,7 +113,7 @@ public:
             return wr.error();
         }
 
-        std::array<uint8_t, READ_PACKET_SIZE> response { };
+        std::array<uint8_t, READ_PACKET_SIZE> response {};
         auto rd = readHIDTimeout(device_handle, response, READ_TIMEOUT);
 
         if (!rd) {
@@ -144,9 +149,9 @@ public:
 
         return BatteryResult {
             .level_percent = (*level_res)[BATTERY_LEVEL_INDEX],
-            .status = ((*charging_res)[CHARGING_STATUS_INDEX] == 1) ? BATTERY_CHARGING : BATTERY_AVAILABLE,
-            .voltage_mv = std::nullopt,
-            .raw_data = std::vector<uint8_t>(level_res->begin(), level_res->end())
+            .status        = ((*charging_res)[CHARGING_STATUS_INDEX] == 1) ? BATTERY_CHARGING : BATTERY_AVAILABLE,
+            .voltage_mv    = std::nullopt,
+            .raw_data      = std::vector<uint8_t>(level_res->begin(), level_res->end())
         };
     }
 
@@ -154,17 +159,19 @@ public:
     {
         // Protocol only supports binary on/off (1 or 0)
         uint8_t hardware_level = (level > 0) ? 1 : 0;
-        auto res = sendCommandFireAndForget(device_handle, CMD_SET_SIDETONE, hardware_level);
+        auto res               = sendCommandFireAndForget(device_handle, CMD_SET_SIDETONE, hardware_level);
         if (!res) {
             return res.error();
         }
 
         return SidetoneResult {
-            .current_level = hardware_level,
-            .min_level = 0,
-            .max_level = 128,
-            .device_min = 0,
-            .device_max = 1
+            .current_level = static_cast<uint8_t>(hardware_level ? 128 : 0),
+            .min_level     = 0,
+            .max_level     = 128,
+            .device_min    = 0,
+            .device_max    = 1,
+            .is_muted      = hardware_level == 0,
+            .device_level  = hardware_level
         };
     }
 
@@ -172,13 +179,13 @@ public:
     {
         // Hardware limit: 30 minutes maximum
         uint8_t hardware_mins = (minutes > 30) ? 30 : minutes;
-        auto res = sendCommand(device_handle, CMD_SET_AUTO_SHUTDOWN, hardware_mins);
+        auto res              = sendCommand(device_handle, CMD_SET_AUTO_SHUTDOWN, hardware_mins);
         if (!res) {
             return res.error();
         }
 
         return InactiveTimeResult {
-            .minutes = hardware_mins,
+            .minutes     = hardware_mins,
             .min_minutes = 0,
             .max_minutes = 30
         };

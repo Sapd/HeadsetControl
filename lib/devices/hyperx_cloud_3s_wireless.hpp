@@ -97,6 +97,11 @@ public:
         return B(CAP_BATTERY_STATUS) | B(CAP_SIDETONE) | B(CAP_INACTIVE_TIME) | B(CAP_EQUALIZER);
     }
 
+    constexpr SidetoneMode getSidetoneMode() const override
+    {
+        return SidetoneMode::OnOff;
+    }
+
     constexpr capability_detail getCapabilityDetail([[maybe_unused]] enum capabilities cap) const override
     {
         return { .usagepage = 0x01c0, .usageid = 0x0001, .interface_id = 3 };
@@ -157,7 +162,7 @@ public:
         }
 
         return SidetoneResult {
-            .current_level = level,
+            .current_level = static_cast<uint8_t>(on ? 128 : 0),
             .min_level     = 0,
             .max_level     = 128,
             .device_min    = 0,

@@ -108,6 +108,11 @@ public:
         return B(CAP_BATTERY_STATUS) | B(CAP_SIDETONE) | B(CAP_CHATMIX_STATUS) | B(CAP_EQUALIZER_PRESET);
     }
 
+    constexpr SidetoneMode getSidetoneMode() const override
+    {
+        return SidetoneMode::Levels;
+    }
+
     constexpr int getReadableCapabilities() const override
     {
         return B(CAP_SIDETONE);

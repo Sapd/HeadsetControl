@@ -150,6 +150,14 @@ public:
     [[nodiscard]] Result<ChatmixResult> getChatmix();
 
     /**
+     * @brief Get the device's sidetone control mode without opening a HID connection.
+     *
+     * Works on write-only devices. Returns Unknown if sidetone is unsupported or
+     * the driver has not declared a mode. Check CAP_SIDETONE for write support.
+     */
+    [[nodiscard]] SidetoneMode getSidetoneMode() const;
+
+    /**
      * @brief Get the current sidetone level
      * @return Sidetone info or error
      */
@@ -472,7 +480,7 @@ void setDeviceTimeout(int timeout_ms);
  * - 6: Full battery (100%, 720 min to empty); headset volume settable only
  * - 7: Low battery (10%, 72 min to empty)
  * - 8: Charging, level not yet reported (level -1, BATTERY_CHARGING)
- * - 9: Reserved (default fallback: 42%, available)
+ * - 9: Battery only (42%, available), no sidetone
  * - 10: Limited capabilities (sidetone, lights, battery only; nothing readable)
  *
  * @param profile Profile number

@@ -1,6 +1,7 @@
 #include "devices/hyperx_cloud_3s_wireless.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <deque>
 #include <iostream>
@@ -214,13 +215,18 @@ void testCloud3SSidetone()
 {
     Cloud3SMockHID hid;
     TestableCloud3S device(hid);
-    auto on  = device.setSidetone(nullptr, 64);
-    auto off = device.setSidetone(nullptr, 0);
-    CLOUD3S_ASSERT(on.hasValue() && on->device_level == 1 && !on->is_muted, "sidetone on");
-    CLOUD3S_ASSERT(off.hasValue() && off->device_level == 0 && off->is_muted, "sidetone off");
-    CLOUD3S_ASSERT(hid.writes.size() == 2, "one report each");
-    CLOUD3S_ASSERT(hid.writes[0] == request(0x00, 0x0d, { 0x01 }), "any level turns mic monitoring on");
-    CLOUD3S_ASSERT(hid.writes[1] == request(0x00, 0x0d, { 0x00 }), "level 0 turns it off");
+    CLOUD3S_ASSERT(device.getSidetoneMode() == SidetoneMode::OnOff, "write-only sidetone advertises on/off");
+
+    for (uint8_t level : std::array<uint8_t, 3> { 0, 64, 128 }) {
+        hid.writes.clear();
+        const uint8_t on = level > 0 ? 1 : 0;
+        auto result      = device.setSidetone(nullptr, level);
+        CLOUD3S_ASSERT(result.hasValue(), "sidetone write should succeed");
+        CLOUD3S_ASSERT(result->current_level == (on ? 128 : 0) && result->max_level == 128, "sidetone reports 0 or 128");
+        CLOUD3S_ASSERT(result->device_level == on && result->is_muted == !on, "native sidetone switch state");
+        CLOUD3S_ASSERT(hid.writes.size() == 1, "one report per write");
+        CLOUD3S_ASSERT(hid.writes.front() == request(0x00, 0x0d, { on }), "binary mic monitoring command");
+    }
 }
 
 void testCloud3SInactiveTime()

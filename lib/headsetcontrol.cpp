@@ -299,6 +299,14 @@ Result<ChatmixResult> Headset::getChatmix()
     HEADSET_FEATURE_IMPL(CAP_CHATMIX_STATUS, getChatmix);
 }
 
+SidetoneMode Headset::getSidetoneMode() const
+{
+    const auto* device = impl_->device();
+    return (device->getCapabilities() & B(CAP_SIDETONE)) != 0
+        ? device->getSidetoneMode()
+        : SidetoneMode::Unknown;
+}
+
 Result<SidetoneResult> Headset::getSidetone()
 {
     HEADSET_FEATURE_IMPL(CAP_SIDETONE_STATUS, getSidetone);

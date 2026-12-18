@@ -146,6 +146,12 @@ public:
         return B(CAP_SIDETONE) | B(CAP_BATTERY_STATUS);
     }
 
+    constexpr SidetoneMode getSidetoneMode() const override
+    {
+        // Choose OnOff or Levels once you verify how the device responds.
+        return SidetoneMode::Unknown;
+    }
+
     // Optional: capabilities from getCapabilities() that can also be read back.
     // Implement the matching getter (CAP_SIDETONE -> getSidetone()). A device
     // with CAP_SIDETONE here reports CAP_SIDETONE_STATUS automatically.
@@ -184,6 +190,21 @@ public:
 ```
 
 ## Step 2: Implement Device Features
+
+### Choosing a sidetone control
+
+If your driver supports `CAP_SIDETONE`, override `getSidetoneMode()` so clients
+can choose a control before opening a HID connection. Return `SidetoneMode::OnOff`
+when zero turns sidetone off and every positive value turns it on. Clients
+can then show a switch and write 0 or 128. After a successful write, report
+`current_level` as 0 for off or 128 for on, even for intermediate inputs.
+Keep the native switch value in `device_level`.
+
+Use `SidetoneMode::Levels` for adjustable sidetone. If the behavior is
+unverified, leave the default `SidetoneMode::Unknown`.
+
+The mode also applies to write-only devices. Only include `CAP_SIDETONE` in
+`getReadableCapabilities()` if the device can report its current setting.
 
 ### Using HID Communication
 
@@ -247,7 +268,9 @@ class SteelSeriesYourDevice : public protocols::SteelSeriesLegacyDevice {
 
 ### Result Types
 
-All feature methods return `Result<T>` types for proper error handling:
+All feature methods return `Result<T>` types for proper error handling.
+The sidetone example below supports adjustable levels, so its driver would
+return `SidetoneMode::Levels` from `getSidetoneMode()`.
 
 ```cpp
 Result<SidetoneResult> setSidetone(hid_device* device_handle, uint8_t level) override

@@ -330,6 +330,13 @@ if (headset.supports(CAP_SIDETONE_STATUS)) {
 
 ### Audio Controls
 
+Use `getSidetoneMode()` to choose a control after checking `CAP_SIDETONE`.
+The query uses driver metadata, requires no HID connection, and works even
+when current sidetone cannot be read. Use an on/off switch for
+`SidetoneMode::OnOff` (write 0 or 128) and a level control for
+`SidetoneMode::Levels`. Keep your existing level control when the driver
+returns `SidetoneMode::Unknown`.
+
 ```cpp
 // Sidetone (0-128, 0 = off)
 if (headset.supports(CAP_SIDETONE)) {
@@ -787,6 +794,11 @@ if (result == HSC_RESULT_OK) {
 ```
 
 ### Setting Features
+
+With `HSC_CAP_SIDETONE`, call `hsc_get_sidetone_mode()` to choose between
+an on/off control (`HSC_SIDETONE_MODE_ON_OFF`, write 0 or 128) and a level
+control (`HSC_SIDETONE_MODE_LEVELS`). Keep your existing level control
+for `HSC_SIDETONE_MODE_UNKNOWN`. This query does not open a HID connection.
 
 Current sidetone can be queried separately on devices that advertise
 `HSC_CAP_SIDETONE_STATUS`:

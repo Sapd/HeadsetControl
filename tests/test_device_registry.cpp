@@ -13,6 +13,7 @@
 #include "devices/headsetcontrol_test.hpp"
 #include "feature_handlers.hpp"
 
+#include <array>
 #include <cstdint>
 #include <format>
 #include <initializer_list>
@@ -151,6 +152,34 @@ void testLookupTestDevice()
     ASSERT_EQ("HeadsetControl Test device", std::string(device->getDeviceName()), "Device name should match");
 
     std::cout << "    OK lookup test device" << std::endl;
+}
+
+void testSidetoneModes()
+{
+    auto& registry = DeviceRegistry::instance();
+    registry.initialize();
+
+    struct Case {
+        uint16_t vid;
+        uint16_t pid;
+        SidetoneMode mode;
+    };
+    constexpr std::array cases {
+        Case { 0x03f0, 0x02cc, SidetoneMode::OnOff }, // Cloud III S Wireless
+        Case { 0x03f0, 0x089d, SidetoneMode::OnOff }, // Cloud III wired
+        Case { 0x03f0, 0x03cc, SidetoneMode::OnOff }, // Cloud III wired 2026
+        Case { 0x0951, 0x1718, SidetoneMode::OnOff }, // Cloud II Wireless (Kingston)
+        Case { 0x0951, 0x16ed, SidetoneMode::OnOff }, // Cloud Alpha S
+        Case { 0x03f0, 0x08be, SidetoneMode::Levels }, // Cloud Alpha 2 Wireless
+        Case { 0x046d, 0x0a9c, SidetoneMode::Unknown }, // Logitech G432, unannotated
+        Case { 0x03f0, 0x0696, SidetoneMode::Unknown }, // Cloud II Wireless (HP), unsupported
+    };
+
+    for (const auto& test : cases) {
+        const auto* device = registry.getDevice(test.vid, test.pid);
+        ASSERT_NOT_NULL(device, "Sidetone test device should be registered");
+        ASSERT_EQ(static_cast<int>(test.mode), static_cast<int>(device->getSidetoneMode()), device->getDeviceName());
+    }
 }
 
 void testLookupNonExistentDevice()
@@ -723,6 +752,7 @@ void runAllDeviceRegistryTests()
     runTest("Vendor Distribution", testDeviceVendorDistribution);
     runTest("Device Capabilities", testRegisteredDeviceCapabilities);
     runTest("Readable Capabilities", testReadableCapabilities);
+    runTest("Sidetone Modes", testSidetoneModes);
     runTest("Product IDs", testDeviceProductIds);
     runTest("Unique Product IDs", testUniqueProductIds);
 

@@ -265,6 +265,8 @@ void testCNullHandling()
     hsc_chatmix_t chatmix;
     ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_get_chatmix(nullptr, &chatmix), "get_chatmix(null) should fail");
 
+    ASSERT_EQ(HSC_SIDETONE_MODE_UNKNOWN, hsc_get_sidetone_mode(nullptr), "get_sidetone_mode(null) should return UNKNOWN");
+
     hsc_sidetone_status_t sidetone_status;
     ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_get_sidetone(nullptr, &sidetone_status), "get_sidetone(null) should fail");
 
@@ -355,6 +357,12 @@ void testCppTestDeviceMode()
             ASSERT_EQ(42, battery->level_percent, "Battery level should be 42%");
 
             // Test sidetone
+            ASSERT_TRUE(headset.getSidetoneMode() == SidetoneMode::Levels, "Test device should advertise levels");
+            setTestProfile(9);
+            const auto unsupported_mode = headset.getSidetoneMode();
+            setTestProfile(0);
+            ASSERT_TRUE(unsupported_mode == SidetoneMode::Unknown, "Without CAP_SIDETONE the declared mode should be hidden");
+
             auto sidetone = headset.setSidetone(64);
             ASSERT_TRUE(sidetone.hasValue(), "Sidetone should return success");
             ASSERT_EQ(64, sidetone->current_level, "Sidetone level should be 64");
@@ -569,6 +577,12 @@ void testCTestDeviceMode()
             hsc_set_test_profile(0);
 
             // Test sidetone
+            ASSERT_EQ(HSC_SIDETONE_MODE_LEVELS, hsc_get_sidetone_mode(headsets[i]), "Test device should advertise levels");
+            hsc_set_test_profile(9);
+            const auto unsupported_mode = hsc_get_sidetone_mode(headsets[i]);
+            hsc_set_test_profile(0);
+            ASSERT_EQ(HSC_SIDETONE_MODE_UNKNOWN, unsupported_mode, "Without HSC_CAP_SIDETONE the declared mode should be hidden");
+
             hsc_sidetone_t sidetone;
             ASSERT_EQ(HSC_RESULT_OK, hsc_set_sidetone(headsets[i], 64, &sidetone), "Sidetone should succeed");
             ASSERT_EQ(64, sidetone.current_level, "Sidetone level should be 64");

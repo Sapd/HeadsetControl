@@ -47,6 +47,11 @@ public:
         return B(CAP_SIDETONE);
     }
 
+    constexpr SidetoneMode getSidetoneMode() const override
+    {
+        return SidetoneMode::OnOff;
+    }
+
     // Rich Results V2 API
     Result<SidetoneResult> setSidetone(hid_device* device_handle, uint8_t level) override
     {
@@ -63,11 +68,13 @@ public:
         }
 
         return SidetoneResult {
-            .current_level = level,
+            .current_level = static_cast<uint8_t>(on ? 128 : 0),
             .min_level     = 0,
-            .max_level     = 1, // Only on/off
+            .max_level     = 128,
             .device_min    = 0,
-            .device_max    = 1
+            .device_max    = 1,
+            .is_muted      = !on,
+            .device_level  = on
         };
     }
 };
