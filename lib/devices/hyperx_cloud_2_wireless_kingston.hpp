@@ -165,11 +165,13 @@ public:
         }
 
         return SidetoneResult {
-            .current_level = hardware_level,
+            .current_level = static_cast<uint8_t>(hardware_level ? 128 : 0),
             .min_level     = 0,
             .max_level     = 128,
             .device_min    = 0,
-            .device_max    = 1
+            .device_max    = 1,
+            .is_muted      = hardware_level == 0,
+            .device_level  = hardware_level
         };
     }
 

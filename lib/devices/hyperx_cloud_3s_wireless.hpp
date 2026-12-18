@@ -162,7 +162,7 @@ public:
         }
 
         return SidetoneResult {
-            .current_level = level,
+            .current_level = static_cast<uint8_t>(on ? 128 : 0),
             .min_level     = 0,
             .max_level     = 128,
             .device_min    = 0,

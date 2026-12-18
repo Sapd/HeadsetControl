@@ -196,9 +196,12 @@ public:
 If your driver supports `CAP_SIDETONE`, override `getSidetoneMode()` so clients
 can choose a control before opening a HID connection. Return `SidetoneMode::OnOff`
 when zero turns sidetone off and every positive value turns it on. Clients
-can then show a switch and write 0 or 128. Use `SidetoneMode::Levels` for
-adjustable sidetone. If the behavior is unverified, leave the default
-`SidetoneMode::Unknown`.
+can then show a switch and write 0 or 128. After a successful write, report
+`current_level` as 0 for off or 128 for on, even for intermediate inputs.
+Keep the native switch value in `device_level`.
+
+Use `SidetoneMode::Levels` for adjustable sidetone. If the behavior is
+unverified, leave the default `SidetoneMode::Unknown`.
 
 The mode also applies to write-only devices. Only include `CAP_SIDETONE` in
 `getReadableCapabilities()` if the device can report its current setting.
