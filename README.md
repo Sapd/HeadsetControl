@@ -158,6 +158,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 | Logitech ASTRO A20 X | All |   | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | Logitech ASTRO A50 Gen 4 | All | x | x |   |   |   | x |   |   | x | x | x |   | x |   |   |   | x | x |   |   |   |   |   |   |   |
 | Logitech ASTRO A50 Gen 5 | All | x | x |   | x |   | x |   |   |   |   | x |   |   |   |   |   | x |   |   |   |   |   |   | r |   |
+| Logitech G325 LIGHTSPEED | All | r | x |   |   | x |   | x |   | x | x | x | x |   | x |   |   | r | x |   |   |   |   |   |   |   |
 | Logitech G522 LIGHTSPEED | All | x | x |   | x | x |   | x |   | x | x | x | x |   |   |   |   |   | x |   |   |   |   |   |   |   |
 | Logitech G533 | All | x | x |   |   | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | Logitech G535 | All | x | x |   |   | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
