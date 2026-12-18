@@ -165,7 +165,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 | Logitech G431/G432/G433 | All | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | Logitech G930 | All | x | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | Logitech G PRO X 2 LIGHTSPEED | All | x | x |   |   | x |   |   |   | x | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| Logitech G PRO X 3 LIGHTSPEED | All | r | x |   |   | x |   | x |   | x | x | x |   | x |   |   |   |   | x |   |   |   |   |   |   |   |
+| Logitech G PRO X 3 LIGHTSPEED | All | r | x |   |   | x |   | x |   | x | x | x |   | x |   |   |   | r | x |   |   |   |   |   |   |   |
 | Logitech G PRO Series | All | x | x |   |   | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | Logitech Zone Wired/Zone 750 | All | x |   |   |   |   |   | x | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | Corsair Headset Device | All | x | x | x | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | x |   |   |
@@ -227,6 +227,8 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 > **Note:** Sennheiser GSP 370 - settings go over the dongle's USB serial port, so install the udev rules from `headsetcontrol -u` for access without root. Sidetone is only audible while the microphone is in use, and its level cannot be read back.
 
 > **Note:** EPOS H3PRO Hybrid - works through its dongle or with the headset plugged in by cable. The headset reports its battery in steps of 20%. The microphone noise filter is either off (0) or on (1); the noise cancellation slider on the headset is separate and cannot be set.
+
+> **Note:** Logitech G PRO X 3 LIGHTSPEED - the microphone noise filter is the noise gate of Blue VO!CE, either off (0) or on (1). It silences the microphone between words and does not remove noise while you speak. Turning it on also turns Blue VO!CE on, so any other Blue VO!CE effect left enabled in G HUB becomes active too.
 
 > **Note:** HyperX Cloud III S Wireless - on Linux, the dongle stops passing the headset's replies on after its first enumeration, so `-b` times out while settings still work. Set the usbcore quirk with `echo 03f0:02cc:r | sudo tee /sys/module/usbcore/parameters/quirks` (Linux 7.2 or later; `usbcore.quirks=03f0:02cc:r` on the kernel command line to keep it), then unplug the dongle and plug it back in. Sidetone is on or off: any level above 0 turns it on.
 

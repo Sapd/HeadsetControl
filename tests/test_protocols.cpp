@@ -1869,6 +1869,65 @@ void testLogitechProX3AudioCapturedTraffic()
     ASSERT_TRUE(dev.hid.replies.empty(), "Captured replies consumed");
 }
 
+// Blue VO!CE master switch (0x0900 at index 0x06) and noise gate (0x0902 at index 0x0b). Request bytes
+// match G HUB's captured traffic apart from the software id nibble.
+void testLogitechProX3NoiseGateCapturedTraffic()
+{
+    const auto prefix = LogitechGProX3Lightspeed::FRAME_PREFIX;
+    TestableProX3 dev;
+    ASSERT_TRUE(dev.canRead(CAP_NOISE_FILTER), "X3 reads the noise gate back");
+
+    // On: master switch function 1 with 01 first (the headset rejects gate writes while it is off),
+    // then gate function 0 with 01.
+    dev.hid.replies.push_back(centurionFrame(prefix, { 0x00, 0x01, 0x03, 0x00, 0x01 }));
+    queueBridgeReply(dev.hid, prefix, 0, { 0x06, 0x10, 0x01 });
+    queueBridgeReply(dev.hid, prefix, 0x06, {});
+    queueBridgeReply(dev.hid, prefix, 0, { 0x0b, 0x10, 0x01 });
+    queueBridgeReply(dev.hid, prefix, 0x0b, {});
+    auto on = dev.setNoiseFilter(nullptr, 1);
+    ASSERT_TRUE(on.hasValue(), "X3 noise gate on");
+    ASSERT_EQ(1, on->level, "X3 noise gate reports level 1");
+    ASSERT_EQ(5u, dev.hid.writes.size(), "Three lookups and two writes");
+    assertFrame(dev.hid.writes[2], { 0x50, 0x23, 0x09, 0, 3, 0x11, 0, 4, 0, 0x06, 0x11, 0x01 }, "X3 Blue VO!CE on");
+    assertFrame(dev.hid.writes[4], { 0x50, 0x23, 0x09, 0, 3, 0x11, 0, 4, 0, 0x0b, 0x01, 0x01 }, "X3 noise gate on");
+
+    // Off: the gate is read (function 1), then written.
+    queueBridgeReply(dev.hid, prefix, 0x0b, { 0x01 });
+    queueBridgeReply(dev.hid, prefix, 0x0b, {});
+    auto off = dev.setNoiseFilter(nullptr, 0);
+    ASSERT_TRUE(off.hasValue(), "X3 noise gate off");
+    ASSERT_EQ(0, off->level, "X3 noise gate reports level 0");
+    ASSERT_EQ(7u, dev.hid.writes.size(), "One read and one write");
+    assertFrame(dev.hid.writes[5], { 0x50, 0x23, 0x08, 0, 3, 0x11, 0, 3, 0, 0x0b, 0x11 }, "X3 noise gate read before off");
+    assertFrame(dev.hid.writes[6], { 0x50, 0x23, 0x09, 0, 3, 0x11, 0, 4, 0, 0x0b, 0x01, 0x00 }, "X3 noise gate off");
+
+    // Already off, which is also what the headset reports while Blue VO!CE is off: no write, it would be rejected.
+    queueBridgeReply(dev.hid, prefix, 0x0b, { 0x00 });
+    auto already_off = dev.setNoiseFilter(nullptr, 0);
+    ASSERT_TRUE(already_off.hasValue(), "X3 noise gate already off");
+    ASSERT_EQ(0, already_off->level, "X3 noise gate still off");
+    ASSERT_EQ(8u, dev.hid.writes.size(), "No write when the gate is already off");
+
+    // Read back.
+    for (const uint8_t state : { uint8_t { 1 }, uint8_t { 0 } }) {
+        queueBridgeReply(dev.hid, prefix, 0x0b, { state });
+        auto read = dev.getNoiseFilter(nullptr);
+        ASSERT_TRUE(read.hasValue(), "X3 noise gate read");
+        ASSERT_EQ(static_cast<int>(state), static_cast<int>(read->level), "X3 noise gate state");
+    }
+
+    // An empty reply is an error, not "off".
+    queueBridgeReply(dev.hid, prefix, 0x0b, {});
+    auto empty = dev.getNoiseFilter(nullptr);
+    ASSERT_TRUE(empty.hasError() && empty.error().code == DeviceError::Code::ProtocolError, "Empty gate reply is a protocol error");
+
+    const auto writes = dev.hid.writes.size();
+    auto invalid      = dev.setNoiseFilter(nullptr, 2);
+    ASSERT_TRUE(invalid.hasError() && invalid.error().code == DeviceError::Code::InvalidParameter, "X3 noise gate is on or off only");
+    ASSERT_EQ(writes, dev.hid.writes.size(), "Invalid level must not send HID commands");
+    ASSERT_TRUE(dev.hid.replies.empty(), "Captured replies consumed");
+}
+
 /// A reply cut short: the frame's own length byte claims more bytes than the read delivered.
 static std::vector<uint8_t> truncatedCenturionFrame(std::span<const uint8_t> prefix, std::vector<uint8_t> payload, size_t missing)
 {
@@ -3332,6 +3391,7 @@ void runAllProtocolTests()
     runTest("Logitech Centurion Connection Status", testCenturionConnectionStatusHelpers);
     runTest("Logitech G PRO X 3 Captured Traffic", testLogitechProX3CapturedTraffic);
     runTest("Logitech G PRO X 3 Audio Captured Traffic", testLogitechProX3AudioCapturedTraffic);
+    runTest("Logitech G PRO X 3 Noise Gate Captured Traffic", testLogitechProX3NoiseGateCapturedTraffic);
     runTest("Logitech Centurion Short Reads", testLogitechCenturionShortReads);
     runTest("Logitech G PRO X 3 Equalizer Presets", testLogitechProX3EqualizerPresets);
     runTest("Logitech ASTRO A20 X Captured Traffic", testLogitechAstroA20XCapturedTraffic);
