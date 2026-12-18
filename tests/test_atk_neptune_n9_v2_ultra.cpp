@@ -150,6 +150,8 @@ void testAtkNeptuneN9V2UltraSkipsUnrelatedReports()
     AtkMockHID hid;
     hid.pending.push_back(atkReport({ 0x55, 0x00, 0x01 })); // heartbeat
     hid.pending.push_back(atkReport({ 0x55, 0x65, 0x37, 0x05 })); // other telemetry field
+    hid.pending.push_back(atkReport({ 0x54, 0x65, 0x37, 0x02 })); // wrong report id
+    hid.pending.push_back(atkReport({ 0x55, 0x64, 0x37, 0x02 })); // wrong message type
     // Exact reply captured on hardware after unplugging at 100%
     hid.pending.push_back(atkReport({ 0x55, 0x65, 0x64, 0x02, 0x01, 0x00, 0x00, 0x02,
         0x00, 0x04, 0x00, 0x00, 0x01, 0x08, 0x00, 0x00, 0x03 }));
