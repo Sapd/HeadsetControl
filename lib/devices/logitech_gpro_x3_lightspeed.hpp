@@ -17,7 +17,8 @@ namespace headsetcontrol {
  * Verified on USB device revision 1.02, headset firmware 1.0.2843: Centurion frames
  * use prefix 50 23 on interface 3. Feature indexes are discovered through the receiver
  * bridge. Sidetone, voice prompts and the playback equalizer send the same payloads as
- * the G522 (captured from G HUB); the equalizer presets are the PRO X 3 ones.
+ * the G522 (captured from G HUB); the equalizer presets are the PRO X 3 ones. The noise
+ * filter is the noise gate of Blue VO!CE, the headset's microphone processing.
  */
 class LogitechGProX3Lightspeed : public protocols::LogitechCenturionHeadset {
 public:
@@ -79,13 +80,14 @@ public:
     constexpr int getCapabilities() const override
     {
         return B(CAP_BATTERY_STATUS) | B(CAP_INACTIVE_TIME) | B(CAP_SIDETONE) | B(CAP_VOICE_PROMPTS)
-            | B(CAP_EQUALIZER_PRESET) | B(CAP_EQUALIZER) | B(CAP_PARAMETRIC_EQUALIZER) | B(CAP_MICROPHONE_VOLUME);
+            | B(CAP_EQUALIZER_PRESET) | B(CAP_EQUALIZER) | B(CAP_PARAMETRIC_EQUALIZER) | B(CAP_MICROPHONE_VOLUME)
+            | B(CAP_NOISE_FILTER);
     }
 
     // Sidetone reads back through getSidetone(); CAP_SIDETONE_STATUS is derived from this.
     constexpr int getReadableCapabilities() const override
     {
-        return B(CAP_SIDETONE);
+        return B(CAP_SIDETONE) | B(CAP_NOISE_FILTER);
     }
 
     constexpr capability_detail getCapabilityDetail(enum capabilities cap) const override
@@ -100,6 +102,7 @@ public:
         case CAP_EQUALIZER:
         case CAP_PARAMETRIC_EQUALIZER:
         case CAP_MICROPHONE_VOLUME:
+        case CAP_NOISE_FILTER:
             return { .usagepage = 0xffa0, .usageid = 0x0001, .interface_id = 3 };
         default:
             return HIDDevice::getCapabilityDetail(cap);
@@ -118,6 +121,62 @@ public:
         }
 
         return MicVolumeResult { .volume = volume, .min_volume = 0, .max_volume = 128 };
+    }
+
+    /**
+     * @brief Switch the Blue VO!CE noise gate on or off.
+     *
+     * While the Blue VO!CE master switch is off, the headset rejects writes to the gate and
+     * reports it as off, so turning the gate on sets the switch first. The headset remembers
+     * which blocks were enabled, so others left on by G HUB then become active too. Turning
+     * the gate off leaves the switch alone, and writes nothing if the gate is already off.
+     * The gate parameters stored in the headset are not changed.
+     */
+    Result<NoiseFilterResult> setNoiseFilter(hid_device* device_handle, uint8_t level) override
+    {
+        if (level > 1) {
+            return DeviceError::invalidParameter("Noise filter level must be 0 (off) or 1 (on)");
+        }
+
+        if (level == 1) {
+            if (auto master = sendCenturionFeatureRequest(
+                    device_handle,
+                    static_cast<uint16_t>(protocols::CenturionFeature::BlueVoice),
+                    0x10,
+                    std::array<uint8_t, 1> { 0x01 });
+                !master) {
+                return master.error();
+            }
+        } else if (auto current = getNoiseFilter(device_handle); !current || current->level == 0) {
+            return current;
+        }
+
+        if (auto gate = sendCenturionFeatureRequest(
+                device_handle,
+                static_cast<uint16_t>(protocols::CenturionFeature::BlueVoiceNoiseGate),
+                0x00,
+                std::array<uint8_t, 1> { level });
+            !gate) {
+            return gate.error();
+        }
+
+        return NoiseFilterResult { .level = level };
+    }
+
+    Result<NoiseFilterResult> getNoiseFilter(hid_device* device_handle) override
+    {
+        auto reply = sendCenturionFeatureRequest(
+            device_handle,
+            static_cast<uint16_t>(protocols::CenturionFeature::BlueVoiceNoiseGate),
+            0x10);
+        if (!reply) {
+            return reply.error();
+        }
+        if (reply->empty() || (*reply)[0] > 1) {
+            return DeviceError::protocolError("Unexpected Blue VO!CE noise gate reply");
+        }
+
+        return NoiseFilterResult { .level = (*reply)[0] };
     }
 
     /**

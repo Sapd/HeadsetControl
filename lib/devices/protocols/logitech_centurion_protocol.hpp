@@ -26,6 +26,8 @@ enum class CenturionFeature : uint16_t {
     HeadsetLighting       = 0x0621,
     HeadsetOnboardEQ      = 0x0636,
     HeadsetAudioSidetone  = 0x0604,
+    BlueVoice             = 0x0900,
+    BlueVoiceNoiseGate    = 0x0902,
 };
 
 struct CenturionFeatureInfo {
