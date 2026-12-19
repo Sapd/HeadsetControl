@@ -17,6 +17,7 @@
 #include "devices/logitech_astro_a20x.hpp"
 #include "devices/logitech_astro_a50.hpp"
 #include "devices/logitech_astro_a50_gen4.hpp"
+#include "devices/logitech_g325_lightspeed.hpp"
 #include "devices/logitech_g522_lightspeed.hpp"
 #include "devices/logitech_gpro_x2_lightspeed.hpp"
 #include "devices/logitech_gpro_x3_lightspeed.hpp"
@@ -1731,6 +1732,13 @@ public:
     [[nodiscard]] auto getHIDInterface() const -> HIDInterface& override { return hid; }
 };
 
+class TestableG325 : public LogitechG325Lightspeed {
+public:
+    mutable ScriptedHIDInterface hid;
+
+    [[nodiscard]] auto getHIDInterface() const -> HIDInterface& override { return hid; }
+};
+
 class TestableProX2 : public LogitechGProX2Lightspeed {
 public:
     mutable ScriptedHIDInterface hid;
@@ -2317,6 +2325,181 @@ void testG522SettingsWire()
     }
 
     std::cout << "    [OK] Logitech G522 settings on the wire verified" << std::endl;
+}
+
+// Feature indexes below are the ones the G325 reported when enumerated through its dongle:
+// battery 0x0104 at 7, sidetone 0x0604 at 8, auto-sleep 0x0108 at 9, noise reduction 0x0602 at 13,
+// volume limiter 0x060d at 17.
+
+void testG325Identity()
+{
+    std::cout << "  Testing Logitech G325 identity and capabilities..." << std::endl;
+
+    TestableG325 dev;
+    ASSERT_TRUE((dev.getProductIds() == std::vector<uint16_t> { 0x0b21 }), "G325 product ID");
+    ASSERT_TRUE(dev.getDeviceName() == "Logitech G325 LIGHTSPEED", "G325 device name");
+
+    const int caps = dev.getCapabilities();
+    ASSERT_TRUE((caps & B(CAP_LIGHTS)) == 0, "The G325 has no lighting feature");
+    ASSERT_TRUE((caps & B(CAP_SIDETONE_STATUS)) == 0, "Sidetone readability comes from the readable mask");
+    ASSERT_TRUE((caps & B(CAP_BATTERY_STATUS)) != 0, "Battery");
+    ASSERT_TRUE((caps & B(CAP_SIDETONE)) != 0, "Sidetone");
+    ASSERT_TRUE((caps & B(CAP_INACTIVE_TIME)) != 0, "Inactive time");
+    ASSERT_TRUE(dev.canRead(CAP_SIDETONE), "Sidetone can be read back");
+    ASSERT_TRUE((caps & B(CAP_VOLUME_LIMITER)) != 0, "Volume limiter");
+    ASSERT_TRUE(dev.canRead(CAP_NOISE_FILTER), "Noise filter can be read back");
+    ASSERT_EQ(3, dev.getCapabilityDetail(CAP_NOISE_FILTER).interface_id, "Noise filter uses the Centurion interface");
+    ASSERT_EQ(3, dev.getCapabilityDetail(CAP_VOLUME_LIMITER).interface_id, "Volume limiter uses the Centurion interface");
+    ASSERT_TRUE((dev.getAdvertisedCapabilities() & B(CAP_SIDETONE_STATUS)) != 0, "Sidetone status is advertised");
+
+    std::cout << "    [OK] Logitech G325 identity and capabilities verified" << std::endl;
+}
+
+void testG325BatteryAndSidetoneReplies()
+{
+    std::cout << "  Testing Logitech G325 battery and sidetone replies..." << std::endl;
+
+    const auto prefix = std::span<const uint8_t>(LogitechG522Lightspeed::FRAME_PREFIX);
+
+    {
+        // Captured battery reply: 44%, not charging.
+        TestableG325 dev;
+        queueG522Lookup(dev.hid, 0x07);
+        queueBridgeReply(dev.hid, prefix, 0x07, { 0x2c, 0x28, 0x00 });
+        auto battery = dev.getBattery(nullptr);
+        ASSERT_TRUE(battery.hasValue(), "G325 battery should succeed");
+        ASSERT_EQ(44, battery->level_percent, "G325 battery level");
+        ASSERT_EQ(BATTERY_AVAILABLE, battery->status, "G325 battery status");
+        assertFrame(dev.hid.writes.back(), { 0x50, 0x23, 0x08, 0x00, 0x03, 0x11, 0x00, 0x03, 0x00, 0x07, 0x01 },
+            "Battery read is function 0");
+    }
+    {
+        // Captured sidetone read with sidetone off.
+        TestableG325 dev;
+        queueG522Lookup(dev.hid, 0x08);
+        queueBridgeReply(dev.hid, prefix, 0x08, { 0x01, 0x00, 0x00, 0x00 });
+        auto off = dev.getSidetone(nullptr);
+        ASSERT_TRUE(off.hasValue(), "Sidetone off should parse");
+        ASSERT_EQ(0, static_cast<int>(off->device_level), "Sidetone off is step 0");
+        ASSERT_TRUE(off->is_muted, "Step 0 is muted");
+        assertFrame(dev.hid.writes.back(), { 0x50, 0x23, 0x08, 0x00, 0x03, 0x11, 0x00, 0x03, 0x00, 0x08, 0x01 },
+            "Sidetone read is function 0");
+
+        // Captured sidetone reads at step 5 and at the maximum, step 9.
+        queueBridgeReply(dev.hid, prefix, 0x08, { 0x01, 0x00, 0x57, 0x05 });
+        auto mid = dev.getSidetone(nullptr);
+        ASSERT_TRUE(mid.hasValue(), "Sidetone step 5 should parse");
+        ASSERT_EQ(5, static_cast<int>(mid->device_level), "Sidetone step 5");
+
+        queueBridgeReply(dev.hid, prefix, 0x08, { 0x01, 0x00, 0x64, 0x09 });
+        auto max = dev.getSidetone(nullptr);
+        ASSERT_TRUE(max.hasValue(), "Sidetone step 9 should parse");
+        ASSERT_EQ(128, static_cast<int>(max->current_level), "Step 9 reads as 128");
+    }
+
+    std::cout << "    [OK] Logitech G325 battery and sidetone replies verified" << std::endl;
+}
+
+void testG325SettingsWire()
+{
+    std::cout << "  Testing Logitech G325 sidetone and inactive time on the wire..." << std::endl;
+
+    const auto prefix = std::span<const uint8_t>(LogitechG522Lightspeed::FRAME_PREFIX);
+
+    {
+        // The G325 rejects the G522's microphone ID 0x01 (error 0x0b) and accepts 0x00.
+        TestableG325 dev;
+        queueG522Lookup(dev.hid, 0x08);
+        queueBridgeReply(dev.hid, prefix, 0x08, {});
+        auto sidetone = dev.setSidetone(nullptr, 64);
+        ASSERT_TRUE(sidetone.hasValue(), "Sidetone write should succeed");
+        assertFrame(dev.hid.writes.back(), { 0x50, 0x23, 0x0b, 0x00, 0x03, 0x11, 0x00, 0x06, 0x00, 0x08, 0x11, 0x00, 0xff, 0x04 },
+            "Sidetone write addresses microphone 0x00");
+        ASSERT_EQ(4, static_cast<int>(sidetone->device_level), "-s 64 is reported as step 4");
+        ASSERT_TRUE(!sidetone->is_muted, "Step 4 is not muted");
+
+        queueBridgeReply(dev.hid, prefix, 0x08, {});
+        auto off = dev.setSidetone(nullptr, 0);
+        ASSERT_TRUE(off.hasValue(), "Sidetone off should succeed");
+        ASSERT_EQ(0, static_cast<int>(off->device_level), "-s 0 is reported as step 0");
+        ASSERT_TRUE(off->is_muted, "Step 0 is reported as muted");
+    }
+    {
+        // Auto-sleep is one byte on the G325 (captured read: 1e), so it is written without a prior read.
+        TestableG325 dev;
+        queueG522Lookup(dev.hid, 0x09);
+        queueBridgeReply(dev.hid, prefix, 0x09, {});
+        auto inactive = dev.setInactiveTime(nullptr, 15);
+        ASSERT_TRUE(inactive.hasValue(), "Inactive time should succeed");
+        ASSERT_EQ(15, static_cast<int>(inactive->minutes), "Inactive time minutes");
+        ASSERT_EQ(G522_LOOKUP_WRITES + 1, dev.hid.writes.size(), "Lookup, then a single write");
+        assertFrame(dev.hid.writes.back(), { 0x50, 0x23, 0x09, 0x00, 0x03, 0x11, 0x00, 0x04, 0x00, 0x09, 0x11, 0x0f },
+            "Auto-sleep write is the minutes byte alone");
+    }
+
+    std::cout << "    [OK] Logitech G325 settings on the wire verified" << std::endl;
+}
+
+void testG325NoiseFilterAndVolumeLimiter()
+{
+    std::cout << "  Testing Logitech G325 noise filter and volume limiter..." << std::endl;
+
+    const auto prefix = std::span<const uint8_t>(LogitechG522Lightspeed::FRAME_PREFIX);
+
+    {
+        // Captured reads with noise reduction on (01) and off (00) in the Logitech G app.
+        TestableG325 dev;
+        queueG522Lookup(dev.hid, 0x0d);
+        queueBridgeReply(dev.hid, prefix, 0x0d, { 0x01 });
+        auto on = dev.getNoiseFilter(nullptr);
+        ASSERT_TRUE(on.hasValue(), "Noise filter read should succeed");
+        ASSERT_EQ(1, static_cast<int>(on->level), "Noise reduction on reads as level 1");
+        assertFrame(dev.hid.writes.back(), { 0x50, 0x23, 0x08, 0x00, 0x03, 0x11, 0x00, 0x03, 0x00, 0x0d, 0x01 },
+            "Noise filter read is function 0");
+        // The lookup asks the headset for feature 0x0602.
+        assertFrame(dev.hid.writes[1], { 0x50, 0x23, 0x0a, 0x00, 0x03, 0x11, 0x00, 0x05, 0x00, 0x00, 0x01, 0x06, 0x02 },
+            "Noise reduction is feature 0x0602");
+
+        queueBridgeReply(dev.hid, prefix, 0x0d, { 0x00 });
+        auto off = dev.getNoiseFilter(nullptr);
+        ASSERT_TRUE(off.hasValue(), "Noise filter off should parse");
+        ASSERT_EQ(0, static_cast<int>(off->level), "Noise reduction off reads as level 0");
+
+        queueBridgeReply(dev.hid, prefix, 0x0d, {});
+        ASSERT_TRUE(dev.getNoiseFilter(nullptr).hasError(), "Empty noise filter reply is rejected");
+    }
+    {
+        TestableG325 dev;
+        queueG522Lookup(dev.hid, 0x0d);
+        queueBridgeReply(dev.hid, prefix, 0x0d, {});
+        auto set = dev.setNoiseFilter(nullptr, 1);
+        ASSERT_TRUE(set.hasValue(), "Noise filter write should succeed");
+        assertFrame(dev.hid.writes.back(), { 0x50, 0x23, 0x09, 0x00, 0x03, 0x11, 0x00, 0x04, 0x00, 0x0d, 0x11, 0x01 },
+            "Noise filter write is function 1 with one on/off byte");
+
+        ASSERT_TRUE(dev.setNoiseFilter(nullptr, 2).hasError(), "The G325 has no second noise filter level");
+        ASSERT_EQ(G522_LOOKUP_WRITES + 1, dev.hid.writes.size(), "An invalid level sends nothing");
+    }
+    {
+        TestableG325 dev;
+        queueG522Lookup(dev.hid, 0x11);
+        queueBridgeReply(dev.hid, prefix, 0x11, {});
+        auto on = dev.setVolumeLimiter(nullptr, true);
+        ASSERT_TRUE(on.hasValue() && on->enabled, "Volume limiter on should succeed");
+        assertFrame(dev.hid.writes.back(), { 0x50, 0x23, 0x09, 0x00, 0x03, 0x11, 0x00, 0x04, 0x00, 0x11, 0x11, 0x01 },
+            "Volume limiter on");
+        // The lookup asks the headset for feature 0x060d.
+        assertFrame(dev.hid.writes[1], { 0x50, 0x23, 0x0a, 0x00, 0x03, 0x11, 0x00, 0x05, 0x00, 0x00, 0x01, 0x06, 0x0d },
+            "Volume limiter is feature 0x060d");
+
+        queueBridgeReply(dev.hid, prefix, 0x11, {});
+        auto off = dev.setVolumeLimiter(nullptr, false);
+        ASSERT_TRUE(off.hasValue() && !off->enabled, "Volume limiter off should succeed");
+        assertFrame(dev.hid.writes.back(), { 0x50, 0x23, 0x09, 0x00, 0x03, 0x11, 0x00, 0x04, 0x00, 0x11, 0x11 },
+            "Volume limiter off");
+    }
+
+    std::cout << "    [OK] Logitech G325 noise filter and volume limiter verified" << std::endl;
 }
 
 static std::vector<uint8_t> hexBytes(std::string_view hex)
@@ -3667,6 +3850,10 @@ void runAllProtocolTests()
     runTest("Logitech G522 Settings Wire", testG522SettingsWire);
     runTest("Logitech G522 Equalizer Encoding", testG522EqualizerEncoding);
     runTest("Logitech G522 Equalizer Commands", testG522EqualizerCommands);
+    runTest("Logitech G325 Identity", testG325Identity);
+    runTest("Logitech G325 Battery And Sidetone Replies", testG325BatteryAndSidetoneReplies);
+    runTest("Logitech G325 Settings Wire", testG325SettingsWire);
+    runTest("Logitech G325 Noise Filter And Volume Limiter", testG325NoiseFilterAndVolumeLimiter);
     runTest("Logitech PRO X2 Default Centurion Options", testCenturionProX2DefaultOptionsUnchanged);
     runTest("Logitech PRO X2 Battery Wire", testCenturionProX2BatteryWire);
     runTest("Logitech PRO X2 Legacy Battery Runtime", testLogitechProX2LegacyBatteryRuntime);
