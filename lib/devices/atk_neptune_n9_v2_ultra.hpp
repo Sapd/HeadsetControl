@@ -39,7 +39,11 @@ namespace headsetcontrol {
  * - Auto-off write:   55 23 01 <code:0x01|0x02|0x04|0x09|0xff> 00 ...
  * - EQ preset write:  55 21 01 <preset:0..2> 00 ...
  *
- * Verified on Linux and Windows with the real dongle against ATK HUB WebHID.
+ * Verified on Linux and Windows with the real dongle against ATK HUB WebHID:
+ * - Discharging at 90%:  55 65 5a 02 01 00 00 02 00 04 00 00 01 08 00 00 ...
+ * - Charging at 100%:    55 65 64 03 01 00 00 02 00 04 00 00 01 08 00 00 03 ...
+ * - Unplugged at 100%:   55 65 64 02 01 00 00 02 00 04 00 00 01 08 00 00 03 ...
+ * - Headset powered off: no reply (timeout)
  */
 class AtkNeptuneN9V2Ultra : public HIDDevice {
 public:
@@ -291,7 +295,7 @@ private:
         while (true) {
             const auto remaining = deadline - clock::now();
             if (remaining <= clock::duration::zero()) {
-                return DeviceError::timeout("No battery reply from the dongle");
+                return DeviceError::timeout("No status reply from the dongle");
             }
 
             const auto timeout_ms = std::chrono::ceil<std::chrono::milliseconds>(remaining);
