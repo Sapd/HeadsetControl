@@ -18,11 +18,13 @@
 namespace headsetcontrol::protocols {
 
 /**
- * @brief Audio features shared by Logitech Centurion headsets (G522, G PRO X 3).
+ * @brief Audio features shared by Logitech Centurion headsets (G325, G522, G PRO X 3).
  *
  * Battery (0x0104), sidetone (0x0604), voice prompts (0x060b) and the playback
  * parametric equalizer (0x020d) use the same payloads on these headsets; only the
  * equalizer presets that G HUB ships differ, so each device provides its own.
+ * The mic mute LED (0x0601) is the same on the G325 and G522, which advertise it;
+ * it was not checked on the G PRO X 3.
  */
 class LogitechCenturionHeadset : public LogitechCenturionProtocol {
 public:
@@ -218,6 +220,28 @@ public:
         }
 
         return VoicePromptsResult { .enabled = enabled };
+    }
+
+    Result<MicMuteLedBrightnessResult> setMicMuteLedBrightness(hid_device* device_handle, uint8_t brightness) override
+    {
+        // The LED is either enabled or not. On the G325 it is the main indicator LED, which
+        // turns red while the microphone is muted if this is enabled.
+        uint8_t mute_led = static_cast<uint8_t>(static_cast<bool>(brightness)); // 0 or 1
+
+        if (auto write_result = sendCenturionFeatureRequest(
+                device_handle,
+                static_cast<uint16_t>(CenturionFeature::HeadsetMicMuteLed),
+                0x20,
+                std::array<uint8_t, 1> { mute_led });
+            !write_result) {
+            return write_result.error();
+        }
+
+        return MicMuteLedBrightnessResult {
+            .brightness     = mute_led,
+            .min_brightness = 0,
+            .max_brightness = 1
+        };
     }
 
     Result<EqualizerPresetResult> setEqualizerPreset(hid_device* device_handle, uint8_t preset) override
