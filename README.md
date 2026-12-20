@@ -158,7 +158,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 | Logitech ASTRO A20 X | All |   | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | Logitech ASTRO A50 Gen 4 | All | x | x |   |   |   | x |   |   | x | x | x |   | x |   |   |   | x | x |   |   |   |   |   |   |   |
 | Logitech ASTRO A50 Gen 5 | All | x | x |   | x |   | x |   |   |   |   | x |   |   |   |   |   | x |   |   |   |   |   |   | r |   |
-| Logitech G325 LIGHTSPEED | All | r | x |   |   | x |   | x |   | x | x | x | x |   | x |   |   | r | x |   |   |   |   |   |   |   |
+| Logitech G325 LIGHTSPEED | All | r | x |   |   | x |   | x |   |   | x | x | x |   | x |   |   | r | x |   |   |   |   |   |   |   |
 | Logitech G522 LIGHTSPEED | All | x | x |   | x | x |   | x |   | x | x | x | x |   |   |   |   |   | x |   |   |   |   |   |   |   |
 | Logitech G533 | All | x | x |   |   | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | Logitech G535 | All | x | x |   |   | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
@@ -234,7 +234,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 > **Note:** HyperX Cloud III S Wireless - on Linux, the dongle stops passing the headset's replies on after its first enumeration, so `-b` times out while settings still work. Set the usbcore quirk with `echo 03f0:02cc:r | sudo tee /sys/module/usbcore/parameters/quirks` (Linux 7.2 or later; `usbcore.quirks=03f0:02cc:r` on the kernel command line to keep it), then unplug the dongle and plug it back in. Sidetone is on or off: any level above 0 turns it on.
 
-> **Note:** Logitech G325 LIGHTSPEED - the sidetone level is stored and can be read back, but it was not audible on the tested unit (firmware 1.0.2177), also when set through the Logitech G app. The microphone noise filter is either off (0) or on (1).
+> **Note:** Logitech G325 LIGHTSPEED - the sidetone level is stored and can be read back, but it was not audible on the tested unit (firmware 1.0.2177), also when set through the Logitech G app. The microphone noise filter is either off (0) or on (1). `-v` chooses between spoken prompts (1) and tones (0) for power-on and the Bluetooth/LIGHTSPEED switch; how often prompts play is set in the Logitech G app, and with "Minimal" only tones were heard.
 
 ## Usage
 

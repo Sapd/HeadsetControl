@@ -2329,7 +2329,7 @@ void testG522SettingsWire()
 
 // Feature indexes below are the ones the G325 reported when enumerated through its dongle:
 // battery 0x0104 at 7, sidetone 0x0604 at 8, auto-sleep 0x0108 at 9, noise reduction 0x0602 at 13,
-// volume limiter 0x060d at 17.
+// voice prompts 0x060b at 14, mic mute LED 0x0601 at 16, volume limiter 0x060d at 17.
 
 void testG325Identity()
 {
@@ -2341,6 +2341,12 @@ void testG325Identity()
 
     const int caps = dev.getCapabilities();
     ASSERT_TRUE((caps & B(CAP_LIGHTS)) == 0, "The G325 has no lighting feature");
+    ASSERT_TRUE((caps & B(CAP_EQUALIZER_PRESET)) == 0, "G HUB's G325 presets are not known");
+    ASSERT_EQ(0, static_cast<int>(dev.getEqualizerPresetsCount()), "No equalizer presets");
+    ASSERT_TRUE((caps & B(CAP_EQUALIZER)) != 0, "Custom equalizer gains");
+    ASSERT_TRUE((caps & B(CAP_MICROPHONE_MUTE_LED_BRIGHTNESS)) != 0, "Mic mute LED");
+    ASSERT_EQ(3, dev.getCapabilityDetail(CAP_MICROPHONE_MUTE_LED_BRIGHTNESS).interface_id,
+        "Mic mute LED uses the Centurion interface");
     ASSERT_TRUE((caps & B(CAP_SIDETONE_STATUS)) == 0, "Sidetone readability comes from the readable mask");
     ASSERT_TRUE((caps & B(CAP_BATTERY_STATUS)) != 0, "Battery");
     ASSERT_TRUE((caps & B(CAP_SIDETONE)) != 0, "Sidetone");
@@ -2359,7 +2365,7 @@ void testG325BatteryAndSidetoneReplies()
 {
     std::cout << "  Testing Logitech G325 battery and sidetone replies..." << std::endl;
 
-    const auto prefix = std::span<const uint8_t>(LogitechG522Lightspeed::FRAME_PREFIX);
+    const auto prefix = std::span<const uint8_t>(LogitechG325Lightspeed::FRAME_PREFIX);
 
     {
         // Captured battery reply: 44%, not charging.
@@ -2402,9 +2408,9 @@ void testG325BatteryAndSidetoneReplies()
 
 void testG325SettingsWire()
 {
-    std::cout << "  Testing Logitech G325 sidetone and inactive time on the wire..." << std::endl;
+    std::cout << "  Testing Logitech G325 sidetone, inactive time, voice prompts and mic mute LED on the wire..." << std::endl;
 
-    const auto prefix = std::span<const uint8_t>(LogitechG522Lightspeed::FRAME_PREFIX);
+    const auto prefix = std::span<const uint8_t>(LogitechG325Lightspeed::FRAME_PREFIX);
 
     {
         // The G325 rejects the G522's microphone ID 0x01 (error 0x0b) and accepts 0x00.
@@ -2436,6 +2442,40 @@ void testG325SettingsWire()
         assertFrame(dev.hid.writes.back(), { 0x50, 0x23, 0x09, 0x00, 0x03, 0x11, 0x00, 0x04, 0x00, 0x09, 0x11, 0x0f },
             "Auto-sleep write is the minutes byte alone");
     }
+    {
+        // Voices or tones is function 5 of feature 0x060b (index 14 on the headset), as on the G522.
+        TestableG325 dev;
+        queueG522Lookup(dev.hid, 0x0e);
+        queueBridgeReply(dev.hid, prefix, 0x0e, {});
+        auto on = dev.setVoicePrompts(nullptr, true);
+        ASSERT_TRUE(on.hasValue() && on->enabled, "Voice prompts on should succeed");
+        assertFrame(dev.hid.writes.back(), { 0x50, 0x23, 0x0a, 0x00, 0x03, 0x11, 0x00, 0x05, 0x00, 0x0e, 0x51, 0x00, 0x01 },
+            "Voice prompts on is function 5 with 00 01");
+
+        queueBridgeReply(dev.hid, prefix, 0x0e, {});
+        auto off = dev.setVoicePrompts(nullptr, false);
+        ASSERT_TRUE(off.hasValue() && !off->enabled, "Voice prompts off should succeed");
+        assertFrame(dev.hid.writes.back(), { 0x50, 0x23, 0x0a, 0x00, 0x03, 0x11, 0x00, 0x05, 0x00, 0x0e, 0x51 },
+            "Voice prompts off (tones) is function 5 with 00 00");
+    }
+    {
+        // The mic mute LED is function 2 of feature 0x0601 (index 16 on the headset).
+        TestableG325 dev;
+        queueG522Lookup(dev.hid, 0x10);
+        queueBridgeReply(dev.hid, prefix, 0x10, {});
+        auto on = dev.setMicMuteLedBrightness(nullptr, 1);
+        ASSERT_TRUE(on.hasValue(), "Mic mute LED on should succeed");
+        ASSERT_EQ(1, static_cast<int>(on->brightness), "Mic mute LED on");
+        assertFrame(dev.hid.writes.back(), { 0x50, 0x23, 0x09, 0x00, 0x03, 0x11, 0x00, 0x04, 0x00, 0x10, 0x21, 0x01 },
+            "Mic mute LED on is function 2 with value 1");
+
+        queueBridgeReply(dev.hid, prefix, 0x10, {});
+        auto off = dev.setMicMuteLedBrightness(nullptr, 0);
+        ASSERT_TRUE(off.hasValue(), "Mic mute LED off should succeed");
+        ASSERT_EQ(0, static_cast<int>(off->brightness), "Mic mute LED off");
+        assertFrame(dev.hid.writes.back(), { 0x50, 0x23, 0x09, 0x00, 0x03, 0x11, 0x00, 0x04, 0x00, 0x10, 0x21 },
+            "Mic mute LED off is function 2 with value 0");
+    }
 
     std::cout << "    [OK] Logitech G325 settings on the wire verified" << std::endl;
 }
@@ -2444,7 +2484,7 @@ void testG325NoiseFilterAndVolumeLimiter()
 {
     std::cout << "  Testing Logitech G325 noise filter and volume limiter..." << std::endl;
 
-    const auto prefix = std::span<const uint8_t>(LogitechG522Lightspeed::FRAME_PREFIX);
+    const auto prefix = std::span<const uint8_t>(LogitechG325Lightspeed::FRAME_PREFIX);
 
     {
         // Captured reads with noise reduction on (01) and off (00) in the Logitech G app.
@@ -2467,6 +2507,9 @@ void testG325NoiseFilterAndVolumeLimiter()
 
         queueBridgeReply(dev.hid, prefix, 0x0d, {});
         ASSERT_TRUE(dev.getNoiseFilter(nullptr).hasError(), "Empty noise filter reply is rejected");
+
+        queueBridgeReply(dev.hid, prefix, 0x0d, { 0x02 });
+        ASSERT_TRUE(dev.getNoiseFilter(nullptr).hasError(), "A noise filter value other than 0 or 1 is rejected");
     }
     {
         TestableG325 dev;

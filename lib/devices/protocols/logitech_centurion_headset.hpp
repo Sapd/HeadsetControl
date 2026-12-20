@@ -152,7 +152,7 @@ public:
                 device_handle,
                 static_cast<uint16_t>(CenturionFeature::HeadsetAudioSidetone),
                 0x10,
-                std::array<uint8_t, 3> { SIDETONE_MIC_ID, 0xFF, mapped });
+                std::array<uint8_t, 3> { sidetoneMicId(), 0xFF, mapped });
             !write_result) {
             return write_result.error();
         }
@@ -323,6 +323,14 @@ protected:
      * @brief The equalizer presets G HUB ships for this headset, in preset-number order.
      */
     virtual std::span<const EqPreset> eqPresets() const = 0;
+
+    /**
+     * @brief The microphone ID the sidetone write addresses.
+     */
+    virtual uint8_t sidetoneMicId() const
+    {
+        return SIDETONE_MIC_ID;
+    }
 
 private:
     static std::optional<DeviceError> validateEqBand(const EqBand& band)
