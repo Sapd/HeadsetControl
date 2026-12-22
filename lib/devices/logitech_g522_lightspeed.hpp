@@ -114,26 +114,6 @@ public:
         return LightsResult { .enabled = on };
     }
 
-    Result<MicMuteLedBrightnessResult> setMicMuteLedBrightness(hid_device* device_handle, uint8_t brightness) override
-    {
-        uint8_t mute_led = static_cast<uint8_t>(static_cast<bool>(brightness)); // 0 or 1
-
-        if (auto write_result = sendCenturionFeatureRequest(
-                device_handle,
-                static_cast<uint16_t>(protocols::CenturionFeature::HeadsetMicMuteLed),
-                0x20,
-                std::array<uint8_t, 1> { mute_led });
-            !write_result) {
-            return write_result.error();
-        }
-
-        return MicMuteLedBrightnessResult {
-            .brightness     = mute_led,
-            .min_brightness = 0,
-            .max_brightness = 1
-        };
-    }
-
 protected:
     std::span<const uint8_t> centurionFramePrefix() const override
     {
