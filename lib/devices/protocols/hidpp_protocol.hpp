@@ -101,8 +101,9 @@ protected:
                 return response;
             }
 
-            // Another program's reply: keep waiting for the rest of the timeout (negative: no limit)
-            if (hsc_device_timeout >= 0) {
+            // Another program's reply: keep waiting for the rest of the timeout
+            // (negative: no limit; 0: only what is already queued)
+            if (hsc_device_timeout > 0) {
                 const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
                 if (remaining.count() <= 0) {
                     return DeviceError::timeout("No reply to the HID++ request");

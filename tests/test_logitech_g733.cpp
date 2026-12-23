@@ -118,6 +118,15 @@ void testG733ZeroTimeoutStillReads()
     auto battery       = device.getBattery(nullptr);
     hsc_device_timeout = timeout;
     G733_ASSERT(battery.hasValue(), "a reply that is already there is read with --timeout 0");
+
+    hid.reads.push_back({ 0x11, 0xff, 0x01, 0x11, 0x1f, 0x20, 0x00, 0x00 });
+    hid.reads.push_back(G733_IN_USE);
+    hsc_device_timeout = 0;
+    auto second        = device.getBattery(nullptr);
+    auto none          = device.getBattery(nullptr);
+    hsc_device_timeout = timeout;
+    G733_ASSERT(second.hasValue() && second->voltage_mv == 3925, "also when another program's reply is before it");
+    G733_ASSERT(!none.hasValue(), "and with nothing waiting it returns an error");
 }
 
 void runAllLogitechG733Tests()
