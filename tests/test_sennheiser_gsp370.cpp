@@ -114,6 +114,7 @@ void testGSP370Registered()
     GSP370_ASSERT(device != nullptr, "dongle is registered");
     GSP370_ASSERT(device->usesSerialPort(), "serial port is added to the udev rules");
     GSP370_ASSERT(device->getCapabilityDetail(CAP_BATTERY_STATUS).interface_id == 3, "uses the HID interface");
+    GSP370_ASSERT(device->getSidetoneMode() == SidetoneMode::Levels, "sidetone is adjustable");
 }
 
 void testGSP370BuildsCapturedCommands()
@@ -145,6 +146,18 @@ void testGSP370ParsesReplies()
     std::vector<uint8_t> after_event { 0x04, 0xE9, 0x00, 0x04, 0x0E, 0x05, 0x01, 0x9C, 0xFC, 0x00, 0x50 };
     reply = Device::parseReply(after_event, Device::OPCODE_BATTERY);
     GSP370_ASSERT(reply && *reply == (std::vector<uint8_t> { 0x00, 0x50 }), "events before the reply are skipped");
+
+    std::vector<uint8_t> incomplete_then_reply { 0x04, 0x0E, 0x20, 0x01, 0x9C, 0xFC,
+        0x04, 0x0E, 0x05, 0x01, 0x9C, 0xFC, 0x00, 0x57 };
+    reply = Device::parseReply(incomplete_then_reply, Device::OPCODE_BATTERY);
+    GSP370_ASSERT(reply && *reply == (std::vector<uint8_t> { 0x00, 0x57 }),
+        "an incomplete frame does not hide a complete reply");
+
+    std::vector<uint8_t> invalid_then_reply { 0x04, 0x0E, 0x02, 0x01, 0x9C, 0xFC,
+        0x04, 0x0E, 0x05, 0x01, 0x9C, 0xFC, 0x00, 0x57 };
+    reply = Device::parseReply(invalid_then_reply, Device::OPCODE_BATTERY);
+    GSP370_ASSERT(reply && *reply == (std::vector<uint8_t> { 0x00, 0x57 }),
+        "a too-short frame does not hide a complete reply");
 
     std::vector<uint8_t> partial { 0x04, 0x0E, 0x05, 0x01, 0x9C, 0xFC, 0x00 };
     GSP370_ASSERT(!Device::parseReply(partial, Device::OPCODE_BATTERY), "incomplete reply");
@@ -187,6 +200,18 @@ void testGSP370BatteryReplyInPieces()
 
     auto result = device.getBattery(UNUSED_HID);
     GSP370_ASSERT(result.hasValue() && result->level_percent == 81, "event is skipped and the split reply joined");
+}
+
+void testGSP370ReplyAfterIncompleteFrame()
+{
+    GSP370MockSerial serial;
+    TestableGSP370 device(serial);
+    serial.reads.push_back({ 0x04, 0x0E, 0x20, 0x01, 0x9C, 0xFC,
+        0x04, 0x0E, 0x05, 0x01, 0x9C, 0xFC, 0x00, 0x57 });
+
+    auto result = device.getBattery(UNUSED_HID);
+    GSP370_ASSERT(result.hasValue() && result->level_percent == 87,
+        "reply after an incomplete frame is found");
 }
 
 void testGSP370BatteryHeadsetOff()
@@ -295,6 +320,7 @@ void runAllSennheiserGSP370Tests()
     testGSP370SidetoneLevels();
     testGSP370ReadsBattery();
     testGSP370BatteryReplyInPieces();
+    testGSP370ReplyAfterIncompleteFrame();
     testGSP370BatteryHeadsetOff();
     testGSP370BatteryUnexpectedReplies();
     testGSP370NoReply();
