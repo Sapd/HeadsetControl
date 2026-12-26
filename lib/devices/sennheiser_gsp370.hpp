@@ -83,6 +83,8 @@ public:
         return B(CAP_SIDETONE) | B(CAP_BATTERY_STATUS);
     }
 
+    constexpr SidetoneMode getSidetoneMode() const override { return SidetoneMode::Levels; }
+
     constexpr capability_detail getCapabilityDetail([[maybe_unused]] enum capabilities cap) const override
     {
         return { .usagepage = 0, .usageid = 0, .interface_id = 3 };
@@ -121,12 +123,14 @@ public:
         for (size_t i = 0; i + HEADER_SIZE < received.size(); ++i) {
             bool is_reply = received[i] == 0x04 && received[i + 1] == 0x0E && received[i + 3] == 0x01
                 && received[i + 4] == opcode && received[i + 5] == 0xFC;
-            if (!is_reply) {
+            size_t payload_length = received[i + 2];
+            if (!is_reply || payload_length < 4) {
                 continue;
             }
-            size_t end = i + 3 + received[i + 2];
-            if (received[i + 2] < 4 || end > received.size()) {
-                return std::nullopt;
+            size_t end = i + 3 + payload_length;
+            if (end > received.size()) {
+                // Do not let an incomplete frame hide a complete reply after it
+                continue;
             }
             return std::vector<uint8_t>(received.begin() + i + HEADER_SIZE, received.begin() + end);
         }

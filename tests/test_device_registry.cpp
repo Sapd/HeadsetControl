@@ -171,6 +171,7 @@ void testSidetoneModes()
         Case { 0x0951, 0x1718, SidetoneMode::OnOff }, // Cloud II Wireless (Kingston)
         Case { 0x0951, 0x16ed, SidetoneMode::OnOff }, // Cloud Alpha S
         Case { 0x03f0, 0x08be, SidetoneMode::Levels }, // Cloud Alpha 2 Wireless
+        Case { 0x1395, 0x009a, SidetoneMode::Levels }, // Sennheiser GSP 370
         Case { 0x046d, 0x0a9c, SidetoneMode::Unknown }, // Logitech G432, unannotated
         Case { 0x03f0, 0x0696, SidetoneMode::Unknown }, // Cloud II Wireless (HP), unsupported
     };
