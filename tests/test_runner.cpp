@@ -40,6 +40,7 @@ void runAllMchoseTests();
 void runAllMdrpGM01ProTests();
 void runAllAtkNeptuneN9V2UltraTests();
 void runAllFifineTests();
+void runAllLogitechG733Tests();
 void runAllPlantronicsTests();
 }
 
@@ -98,6 +99,7 @@ int main()
         headsetcontrol::testing::runAllMdrpGM01ProTests();
         headsetcontrol::testing::runAllAtkNeptuneN9V2UltraTests();
         headsetcontrol::testing::runAllFifineTests();
+        headsetcontrol::testing::runAllLogitechG733Tests();
         headsetcontrol::testing::runAllPlantronicsTests();
 
         std::cout << "\n====================================================================" << std::endl;

@@ -5,6 +5,7 @@
 #include "../hid_device.hpp"
 #include "../logitech.hpp"
 #include "logitech_calibrations.hpp"
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <functional>
@@ -53,6 +54,11 @@ protected:
      * This is the core method that handles all HID++ communication.
      * Eliminates ~25 lines of boilerplate per function!
      *
+     * The receiver's reports reach every program that has it open, so replies to
+     * another program's requests are skipped: ours repeats the feature index and
+     * the function/software ID of the request (bytes 2 and 3, or 3 and 4 in an
+     * error reply).
+     *
      * @param device_handle HID device handle
      * @param command HID++ command bytes (feature + params)
      * @param response_length Expected response length (default: 7 for short message)
@@ -78,21 +84,35 @@ protected:
 
         // Read response
         std::vector<uint8_t> response(response_length);
-        auto read_result = this->readHIDTimeout(device_handle, response, hsc_device_timeout);
+        const auto deadline = start_time + std::chrono::milliseconds(hsc_device_timeout);
+        int timeout         = hsc_device_timeout;
+        while (true) {
+            std::fill(response.begin(), response.end(), uint8_t { 0 });
+            auto read_result = this->readHIDTimeout(device_handle, response, timeout);
+            if (!read_result) {
+                return read_result.error();
+            }
 
-        auto end_time = std::chrono::steady_clock::now();
-        auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(end_time - start_time);
+            // Check if device is offline: an error reply (HID++ 1.0: 0x8F, 2.0: 0xFF) to our request
+            if (response.size() > 4 && (response[2] == 0x8F || response[2] == 0xFF)
+                && response[3] == request[2] && response[4] == request[3]) {
+                return DeviceError::deviceOffline("Headset not connected or turned off");
+            }
 
-        if (!read_result) {
-            return read_result.error();
+            if (response.size() > 3 && response[2] == request[2] && response[3] == request[3]) {
+                return response;
+            }
+
+            // Another program's reply: keep waiting for the rest of the timeout
+            // (negative: no limit; 0: only what is already queued)
+            if (hsc_device_timeout > 0) {
+                const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+                if (remaining.count() <= 0) {
+                    return DeviceError::timeout("No reply to the HID++ request");
+                }
+                timeout = static_cast<int>(remaining.count());
+            }
         }
-
-        // Check if device is offline (common HID++ error response)
-        if (response.size() > 2 && response[2] == 0xFF) {
-            return DeviceError::deviceOffline("Headset not connected or turned off");
-        }
-
-        return response;
     }
 
     /**
@@ -125,8 +145,8 @@ protected:
         }
 
         const auto& response = *response_result;
-        auto end_time  = std::chrono::steady_clock::now();
-        auto duration  = std::chrono::duration_cast<std::chrono::milliseconds>(end_time - start_time);
+        auto end_time        = std::chrono::steady_clock::now();
+        auto duration        = std::chrono::duration_cast<std::chrono::milliseconds>(end_time - start_time);
 
         // Parse charging status (byte 6: 0x01 = idle/discharging, 0x03 = charging)
         uint8_t state = response[6];
