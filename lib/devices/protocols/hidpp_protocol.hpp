@@ -56,7 +56,8 @@ protected:
      *
      * The receiver's reports reach every program that has it open, so replies to
      * another program's requests are skipped: ours repeats the feature index and
-     * the function/software ID of the request (bytes 2 and 3).
+     * the function/software ID of the request (bytes 2 and 3, or 3 and 4 in an
+     * error reply).
      *
      * @param device_handle HID device handle
      * @param command HID++ command bytes (feature + params)
@@ -92,8 +93,9 @@ protected:
                 return read_result.error();
             }
 
-            // Check if device is offline (common HID++ error response)
-            if (response.size() > 2 && response[2] == 0xFF) {
+            // Check if device is offline: an error reply (HID++ 1.0: 0x8F, 2.0: 0xFF) to our request
+            if (response.size() > 4 && (response[2] == 0x8F || response[2] == 0xFF)
+                && response[3] == request[2] && response[4] == request[3]) {
                 return DeviceError::deviceOffline("Headset not connected or turned off");
             }
 

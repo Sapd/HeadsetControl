@@ -94,6 +94,58 @@ void testG733SkipsOtherReplies()
     G733_ASSERT(battery->voltage_mv == 3925, "replies to other programs should be skipped");
 }
 
+void testG733ComparesBothBytes()
+{
+    // Made up from the captured replies: only one of the two bytes is ours
+    const std::vector<std::vector<uint8_t>> others {
+        { 0x11, 0xff, 0x08, 0x01, 0x1f, 0x20, 0x00, 0x00 }, // our feature index, another software ID
+        { 0x11, 0xff, 0x03, 0x0a, 0x47, 0x37, 0x33, 0x33 }, // another feature index, our function/software ID
+    };
+    for (const auto& other : others) {
+        G733MockHID hid;
+        TestableG733 device(hid);
+        hid.reads.push_back(other);
+        hid.reads.push_back(G733_IN_USE);
+        auto battery = device.getBattery(nullptr);
+        G733_ASSERT(battery.hasValue(), "battery should be read");
+        G733_ASSERT(battery->voltage_mv == 3925, "a reply that matches in one byte only should be skipped");
+    }
+}
+
+void testG733ErrorReplies()
+{
+    // An error for our own request means offline
+    const std::vector<std::vector<uint8_t>> own {
+        { 0x10, 0xff, 0x8f, 0x08, 0x0a, 0x09, 0x00 }, // HID++ 1.0 (made up)
+        { 0x11, 0xff, 0xff, 0x08, 0x0a, 0x05, 0x00, 0x00 }, // HID++ 2.0, captured with the G733 switched off
+    };
+    for (const auto& error : own) {
+        G733MockHID hid;
+        TestableG733 device(hid);
+        hid.reads.push_back(error);
+        auto battery = device.getBattery(nullptr);
+        G733_ASSERT(!battery.hasValue(), "an error is not a battery level");
+        G733_ASSERT(battery.error().code == DeviceError::Code::DeviceOffline, "an error for our request is offline");
+    }
+
+    // An error for another program's request says nothing about ours
+    const std::vector<std::vector<uint8_t>> others {
+        { 0x10, 0xff, 0x8f, 0x03, 0x11, 0x09, 0x00 },
+        { 0x11, 0xff, 0xff, 0x03, 0x11, 0x05, 0x00, 0x00 },
+        { 0x11, 0xff, 0xff, 0x08, 0x11, 0x05, 0x00, 0x00 },
+        { 0x11, 0xff, 0xff, 0x03, 0x0a, 0x05, 0x00, 0x00 },
+    };
+    for (const auto& error : others) {
+        G733MockHID hid;
+        TestableG733 device(hid);
+        hid.reads.push_back(error);
+        hid.reads.push_back(G733_IN_USE);
+        auto battery = device.getBattery(nullptr);
+        G733_ASSERT(battery.hasValue(), "an error for another program should be skipped");
+        G733_ASSERT(battery->voltage_mv == 3925, "and our own reply read");
+    }
+}
+
 void testG733OnlyOtherRepliesTimesOut()
 {
     G733MockHID hid;
@@ -134,6 +186,8 @@ void runAllLogitechG733Tests()
     std::cout << "\n=== Logitech G733 Tests ===" << std::endl;
     testG733Battery();
     testG733SkipsOtherReplies();
+    testG733ComparesBothBytes();
+    testG733ErrorReplies();
     testG733OnlyOtherRepliesTimesOut();
     testG733ZeroTimeoutStillReads();
     std::cout << "  ✓ All Logitech G733 tests passed" << std::endl;
