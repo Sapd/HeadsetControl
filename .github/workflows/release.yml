@@ -8,6 +8,14 @@ name: Release
 # Requires two repository secrets:
 #   GPG_PRIVATE_KEY - armored export of the dedicated signing SUBKEY
 #   GPG_PASSPHRASE  - passphrase protecting that subkey
+#
+# The Windows binaries are Authenticode-signed by SignPath if the repository
+# variable SIGNPATH_SIGNING_POLICY is set (to release-signing). This needs the
+# secret SIGNPATH_API_TOKEN, and each release waits until both signing requests
+# (binary, then installer) are approved on app.signpath.io.
+#
+# SignPath records the ref the workflow runs on, so re-run a tag from that tag:
+#   gh workflow run release.yml --ref 4.0.0 -f tag=4.0.0
 on:
   push:
     tags:
@@ -29,6 +37,9 @@ jobs:
     uses: ./.github/workflows/build-artifacts.yml
     with:
       ref: ${{ github.event.inputs.tag || github.ref }}
+      signing-policy: ${{ vars.SIGNPATH_SIGNING_POLICY }}
+    secrets:
+      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
 
   release:
     needs: [build]
@@ -46,6 +57,7 @@ jobs:
       - name: Download all artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          pattern: headsetcontrol-*
           merge-multiple: true
           path: ./artifacts
 
@@ -91,6 +103,9 @@ jobs:
           tag: ${{ env.TAG }}
           name: ${{ env.TAG }}
           artifacts: "artifacts/*"
+          # Goes above the generated notes; SignPath requires this link on the
+          # release page
+          body: ${{ vars.SIGNPATH_SIGNING_POLICY != '' && format('Windows binaries are signed, see the [code signing policy](https://github.com/{0}#code-signing-policy).', github.repository) || '' }}
           generateReleaseNotes: true
           makeLatest: true
           prerelease: false

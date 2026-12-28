@@ -2,6 +2,11 @@ name: Continuous Build & Release
 
 on:
   workflow_dispatch:
+    inputs:
+      test-signing:
+        description: "Sign the Windows binaries with the SignPath test certificate (does not publish)"
+        type: boolean
+        default: false
   push:
     branches: [master]
     paths:
@@ -24,10 +29,14 @@ jobs:
   # Build/package all platforms via the shared reusable workflow
   build:
     uses: ./.github/workflows/build-artifacts.yml
+    with:
+      signing-policy: ${{ inputs.test-signing && 'test-signing' || '' }}
+    secrets:
+      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
 
   create-release:
     needs: [build]
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/master' && !inputs.test-signing
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -39,6 +48,7 @@ jobs:
       - name: Download all artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          pattern: headsetcontrol-*
           merge-multiple: true
           path: ./artifacts
 
