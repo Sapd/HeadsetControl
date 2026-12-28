@@ -12,8 +12,18 @@ on:
         required: false
         type: string
         default: ""
+      signing-policy:
+        description: "SignPath signing policy for the Windows binaries (empty: do not sign)"
+        required: false
+        type: string
+        default: ""
+    secrets:
+      SIGNPATH_API_TOKEN:
+        description: "API token of the SignPath CI user (only needed with signing-policy)"
+        required: false
 
 env:
+  SIGNPATH_ORGANIZATION_ID: "6a20407a-9f75-40e2-8192-926dddf17fa5"
   # Version of hidapi built from source for the portable macOS binary
   HIDAPI_VERSION: "0.15.0"
   # Oldest macOS the released binary supports. 13.3 is the floor for libc++'s
@@ -24,7 +34,8 @@ env:
 jobs:
   build:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # Release signing waits for two manual approvals in SignPath
+    timeout-minutes: ${{ inputs.signing-policy != '' && 350 || 30 }}
     defaults:
       run:
         shell: ${{ matrix.shell }}
@@ -286,17 +297,88 @@ jobs:
           shasum -a 256 headsetcontrol-${{ matrix.os_name }}-${{ matrix.architecture }}.zip > headsetcontrol-${{ matrix.os_name }}-${{ matrix.architecture }}.zip.sha256
 
       # Windows: installer + portable exe
+      # The exe is signed before it is packed, so the installed copy is signed
+      # too; the installer is signed afterwards in a second request.
+      - name: Determine version (Windows)
+        if: matrix.build_type == 'msvc' && inputs.signing-policy != ''
+        id: version
+        run: |
+          "version=$(git describe --tags)" >> $env:GITHUB_OUTPUT
+
+      - name: Upload unsigned binary (Windows)
+        if: matrix.build_type == 'msvc' && inputs.signing-policy != ''
+        id: unsigned-binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-binary
+          path: build-msvc/headsetcontrol.exe
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Sign binary (Windows)
+        if: matrix.build_type == 'msvc' && inputs.signing-policy != ''
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ env.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: HeadsetControl
+          signing-policy-slug: ${{ inputs.signing-policy }}
+          artifact-configuration-slug: binary
+          github-artifact-id: ${{ steps.unsigned-binary.outputs.artifact-id }}
+          parameters: |
+            version: ${{ toJSON(steps.version.outputs.version) }}
+          wait-for-completion-timeout-in-seconds: 9000
+          output-artifact-directory: signed-binary
+
+      - name: Use signed binary (Windows)
+        if: matrix.build_type == 'msvc' && inputs.signing-policy != ''
+        run: Copy-Item -Force signed-binary/headsetcontrol.exe build-msvc/headsetcontrol.exe
+
       - name: Generate Windows installer
         if: matrix.build_type == 'msvc'
         run: |
           cd build-msvc
           cpack -G NSIS -D CPACK_NSIS_EXECUTABLE="C:/NSIS/makensis.exe"
           $installer = Get-ChildItem -Filter "headsetcontrol-*.exe" | Where-Object { $_.Name -ne "headsetcontrol.exe" } | Select-Object -First 1
-          if ($installer) {
-            Rename-Item -Path $installer.FullName -NewName "headsetcontrol-${{ matrix.os_name }}-${{ matrix.architecture }}-setup.exe"
-            $hash = (Get-FileHash -Algorithm SHA256 "headsetcontrol-${{ matrix.os_name }}-${{ matrix.architecture }}-setup.exe").Hash.ToLower()
-            [System.IO.File]::WriteAllText("headsetcontrol-${{ matrix.os_name }}-${{ matrix.architecture }}-setup.exe.sha256", "$hash  headsetcontrol-${{ matrix.os_name }}-${{ matrix.architecture }}-setup.exe`n")
-          }
+          if (-not $installer) { throw "cpack produced no installer" }
+          Rename-Item -Path $installer.FullName -NewName "headsetcontrol-${{ matrix.os_name }}-${{ matrix.architecture }}-setup.exe"
+
+      - name: Upload unsigned installer (Windows)
+        if: matrix.build_type == 'msvc' && inputs.signing-policy != ''
+        id: unsigned-installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-installer
+          path: build-msvc/headsetcontrol-${{ matrix.os_name }}-${{ matrix.architecture }}-setup.exe
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Sign installer (Windows)
+        if: matrix.build_type == 'msvc' && inputs.signing-policy != ''
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ env.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: HeadsetControl
+          signing-policy-slug: ${{ inputs.signing-policy }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          parameters: |
+            version: ${{ toJSON(steps.version.outputs.version) }}
+          wait-for-completion-timeout-in-seconds: 9000
+          output-artifact-directory: signed-installer
+
+      - name: Use signed installer (Windows)
+        if: matrix.build_type == 'msvc' && inputs.signing-policy != ''
+        run: Copy-Item -Force signed-installer/*-setup.exe build-msvc/
+
+      - name: Checksum installer (Windows)
+        if: matrix.build_type == 'msvc'
+        run: |
+          cd build-msvc
+          $setup = "headsetcontrol-${{ matrix.os_name }}-${{ matrix.architecture }}-setup.exe"
+          $hash = (Get-FileHash -Algorithm SHA256 $setup).Hash.ToLower()
+          Set-Content -NoNewline -Path "$setup.sha256" -Value "$hash  $setup`n"
 
       - name: Package portable binary (Windows)
         if: matrix.build_type == 'msvc'
@@ -304,7 +386,23 @@ jobs:
           cd build-msvc
           Copy-Item headsetcontrol.exe "headsetcontrol-${{ matrix.os_name }}-${{ matrix.architecture }}.exe"
           $hash = (Get-FileHash -Algorithm SHA256 "headsetcontrol-${{ matrix.os_name }}-${{ matrix.architecture }}.exe").Hash.ToLower()
-          [System.IO.File]::WriteAllText("headsetcontrol-${{ matrix.os_name }}-${{ matrix.architecture }}.exe.sha256", "$hash  headsetcontrol-${{ matrix.os_name }}-${{ matrix.architecture }}.exe`n")
+          Set-Content -NoNewline -Path "headsetcontrol-${{ matrix.os_name }}-${{ matrix.architecture }}.exe.sha256" -Value "$hash  headsetcontrol-${{ matrix.os_name }}-${{ matrix.architecture }}.exe`n"
+
+      # Checks the exe inside the installer too, in case cpack ever rebuilds it
+      - name: Verify signatures (Windows)
+        if: matrix.build_type == 'msvc' && inputs.signing-policy != ''
+        run: |
+          cd build-msvc
+          $base = "headsetcontrol-${{ matrix.os_name }}-${{ matrix.architecture }}"
+          7z e "$base-setup.exe" -ounpacked headsetcontrol.exe -r
+          if ($LASTEXITCODE -ne 0) { throw "could not unpack the installer" }
+          foreach ($file in "$base.exe", "$base-setup.exe", "unpacked/headsetcontrol.exe") {
+            $signature = Get-AuthenticodeSignature $file
+            Write-Host "$file $($signature.Status) $($signature.SignerCertificate.Subject)"
+            # The test certificate is self-signed and therefore not trusted here
+            $ok = if ("${{ inputs.signing-policy }}" -eq "test-signing") { $null -ne $signature.SignerCertificate -and $signature.Status -ne "HashMismatch" } else { $signature.Status -eq "Valid" }
+            if (-not $ok) { throw "$file is not signed correctly" }
+          }
 
       # =========== Upload ===========
       - name: Upload artifacts (Linux)

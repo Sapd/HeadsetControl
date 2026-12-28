@@ -142,6 +142,15 @@ endif()
 
 message(STATUS "HeadsetControl version: ${GIT_VERSION}")
 
+# Windows version resources need four numbers. Builds without a usable version
+# (e.g. "continuous-12-g91b4f06") get 0.0.0.0.
+if(GIT_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)")
+    set(WIN_VERSION "${CMAKE_MATCH_1}.${CMAKE_MATCH_2}.${CMAKE_MATCH_3}.0")
+else()
+    set(WIN_VERSION "0.0.0.0")
+endif()
+string(REPLACE "." "," WIN_VERSION_COMMAS "${WIN_VERSION}")
+
 # Configure a header file to pass the version number to the source code
 configure_file(
   "${PROJECT_SOURCE_DIR}/lib/version.h.in"
@@ -329,9 +338,10 @@ endif()
 if(PROJECT_IS_TOP_LEVEL)
 
     # Create the CLI executable that links against the library
-    # On Windows, include the resource file for the application icon
+    # On Windows, include the resource file for the application icon and version
     if(WIN32)
-        set(WIN_RESOURCES ${CMAKE_CURRENT_SOURCE_DIR}/assets/headsetcontrol.rc)
+        set(WIN_RESOURCES ${CMAKE_CURRENT_BINARY_DIR}/headsetcontrol.rc)
+        configure_file(${CMAKE_CURRENT_SOURCE_DIR}/assets/headsetcontrol.rc.in ${WIN_RESOURCES} @ONLY)
         # Ensure resource compiler can find the icon file. A source property
         # (not CMAKE_RC_FLAGS) so CMake quotes the path when it has spaces.
         set_source_files_properties(${WIN_RESOURCES} PROPERTIES
@@ -492,6 +502,17 @@ if(PROJECT_IS_TOP_LEVEL)
     set(CPACK_NSIS_CONTACT "git@sapd.eu")
     set(CPACK_NSIS_MODIFY_PATH ON)
     set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
+    # Version information of the installer itself. ProductName and
+    # ProductVersion must match .github/signpath/installer.xml
+    set(CPACK_NSIS_DEFINES "
+  VIProductVersion ${WIN_VERSION}
+  VIFileVersion ${WIN_VERSION}
+  VIAddVersionKey /LANG=1033 ProductName HeadsetControl
+  VIAddVersionKey /LANG=1033 ProductVersion ${GIT_VERSION}
+  VIAddVersionKey /LANG=1033 FileVersion ${GIT_VERSION}
+  VIAddVersionKey /LANG=1033 FileDescription 'HeadsetControl Setup'
+  VIAddVersionKey /LANG=1033 CompanyName Sapd
+  VIAddVersionKey /LANG=1033 LegalCopyright 'Licensed under GPLv3'")
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/assets/headsetcontrol.ico")
         set(CPACK_NSIS_MUI_ICON "${CMAKE_CURRENT_SOURCE_DIR}/assets/headsetcontrol.ico")
         set(CPACK_NSIS_MUI_UNIICON "${CMAKE_CURRENT_SOURCE_DIR}/assets/headsetcontrol.ico")

@@ -344,6 +344,13 @@ Want to add support for a new headset or improve the software? See [CONTRIBUTING
 
 Adding a new device requires capturing USB traffic between the headset and its Windows software using Wireshark or USBlyzer (a VM with USB passthrough works well).
 
+## Code signing policy
+
+Windows releases: free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Committer, reviewer and approver: [Sapd](https://github.com/Sapd)
+- Privacy: This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
 ## Other Projects
 
 Also by me:
