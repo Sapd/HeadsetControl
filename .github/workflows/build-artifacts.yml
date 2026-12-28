@@ -378,7 +378,7 @@ jobs:
           cd build-msvc
           $setup = "headsetcontrol-${{ matrix.os_name }}-${{ matrix.architecture }}-setup.exe"
           $hash = (Get-FileHash -Algorithm SHA256 $setup).Hash.ToLower()
-          [System.IO.File]::WriteAllText("$setup.sha256", "$hash  $setup`n")
+          Set-Content -NoNewline -Path "$setup.sha256" -Value "$hash  $setup`n"
 
       - name: Package portable binary (Windows)
         if: matrix.build_type == 'msvc'
@@ -386,7 +386,7 @@ jobs:
           cd build-msvc
           Copy-Item headsetcontrol.exe "headsetcontrol-${{ matrix.os_name }}-${{ matrix.architecture }}.exe"
           $hash = (Get-FileHash -Algorithm SHA256 "headsetcontrol-${{ matrix.os_name }}-${{ matrix.architecture }}.exe").Hash.ToLower()
-          [System.IO.File]::WriteAllText("headsetcontrol-${{ matrix.os_name }}-${{ matrix.architecture }}.exe.sha256", "$hash  headsetcontrol-${{ matrix.os_name }}-${{ matrix.architecture }}.exe`n")
+          Set-Content -NoNewline -Path "headsetcontrol-${{ matrix.os_name }}-${{ matrix.architecture }}.exe.sha256" -Value "$hash  headsetcontrol-${{ matrix.os_name }}-${{ matrix.architecture }}.exe`n"
 
       # Checks the exe inside the installer too, in case cpack ever rebuilds it
       - name: Verify signatures (Windows)
