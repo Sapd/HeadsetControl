@@ -20,9 +20,10 @@ on:
       - ".github/workflows/continuos-release.yml"
       - ".github/workflows/build-artifacts.yml"
 
-# Cancel in-progress runs when a new commit is pushed
+# Cancel in-progress runs when a new commit is pushed. Test-signing runs do not
+# publish, so they must not cancel one that does.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}${{ inputs.test-signing && '-test-signing' || '' }}
   cancel-in-progress: true
 
 jobs:

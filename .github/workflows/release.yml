@@ -10,7 +10,7 @@ name: Release
 #   GPG_PASSPHRASE  - passphrase protecting that subkey
 #
 # The Windows binaries are Authenticode-signed by SignPath if the repository
-# variable SIGNPATH_SIGNING_POLICY is set (to release-signing). This needs the
+# variable SIGNPATH_RELEASE_SIGNING is "true". This needs the
 # secret SIGNPATH_API_TOKEN, and each release waits until both signing requests
 # (binary, then installer) are approved on app.signpath.io.
 #
@@ -37,7 +37,7 @@ jobs:
     uses: ./.github/workflows/build-artifacts.yml
     with:
       ref: ${{ github.event.inputs.tag || github.ref }}
-      signing-policy: ${{ vars.SIGNPATH_SIGNING_POLICY }}
+      signing-policy: ${{ vars.SIGNPATH_RELEASE_SIGNING == 'true' && 'release-signing' || '' }}
     secrets:
       SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
 
@@ -105,7 +105,7 @@ jobs:
           artifacts: "artifacts/*"
           # Goes above the generated notes; SignPath requires this link on the
           # release page
-          body: ${{ vars.SIGNPATH_SIGNING_POLICY != '' && format('Windows binaries are signed, see the [code signing policy](https://github.com/{0}#code-signing-policy).', github.repository) || '' }}
+          body: ${{ vars.SIGNPATH_RELEASE_SIGNING == 'true' && format('Windows binaries are signed, see the [code signing policy](https://github.com/{0}#code-signing-policy).', github.repository) || '' }}
           generateReleaseNotes: true
           makeLatest: true
           prerelease: false
