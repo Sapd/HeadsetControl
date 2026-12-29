@@ -160,7 +160,7 @@ public:
 
         return ParametricEqualizerInfo {
             .bands_count  = EQUALIZER_BANDS,
-            .gain_base    = static_cast<float>(EQUALIZER_GAIN_BASE),
+            .gain_base    = 0.0f,
             .gain_step    = EQUALIZER_GAIN_STEP,
             .gain_min     = EQUALIZER_GAIN_MIN,
             .gain_max     = EQUALIZER_GAIN_MAX,

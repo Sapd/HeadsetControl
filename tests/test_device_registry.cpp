@@ -684,6 +684,43 @@ void testDeviceNames()
 // Platform Support Tests
 // ============================================================================
 
+void testParametricEqualizerInfoRanges()
+{
+    std::cout << "  Testing parametric equalizer metadata ranges..." << std::endl;
+
+    auto& registry = DeviceRegistry::instance();
+    registry.initialize();
+
+    for (const auto& device : registry.getAllDevices()) {
+        auto info = device->getParametricEqualizerInfo();
+        if (!info.has_value()) {
+            continue;
+        }
+        const std::string name(device->getDeviceName());
+        ASSERT_TRUE(info->bands_count > 0, name + ": bands_count must be positive");
+        ASSERT_TRUE(info->gain_min < info->gain_max, name + ": gain_min must be < gain_max");
+        ASSERT_TRUE(info->gain_step > 0.0f && info->gain_step <= info->gain_max - info->gain_min,
+            name + ": gain_step must be positive and within range");
+        ASSERT_TRUE(info->gain_base >= info->gain_min && info->gain_base <= info->gain_max,
+            name + ": gain_base must be within [gain_min, gain_max]");
+        ASSERT_TRUE(info->q_factor_min > 0.0f && info->q_factor_min <= info->q_factor_max,
+            name + ": q_factor range invalid");
+        ASSERT_TRUE(info->freq_min > 0 && info->freq_min < info->freq_max,
+            name + ": freq range invalid");
+        ASSERT_TRUE(info->filter_types > 0, name + ": filter_types must be non-empty");
+    }
+
+    for (uint16_t pid : { uint16_t { 0x2232 }, uint16_t { 0x2253 } }) {
+        const auto* nova5 = registry.getDevice(0x1038, pid);
+        ASSERT_NOT_NULL(nova5, "SteelSeries Arctis Nova 5/5X should be registered");
+        auto info = nova5->getParametricEqualizerInfo();
+        ASSERT_TRUE(info.has_value(), "SteelSeries Arctis Nova 5/5X should expose parametric EQ info");
+        ASSERT_EQ(0.0f, info->gain_base, "SteelSeries Arctis Nova 5/5X gain_base should be 0 dB");
+    }
+
+    std::cout << "    OK parametric equalizer metadata ranges" << std::endl;
+}
+
 void testDevicePlatformSupport()
 {
     std::cout << "  Testing device platform support..." << std::endl;
@@ -762,6 +799,7 @@ void runAllDeviceRegistryTests()
 
     std::cout << "\n=== Device Properties Tests ===" << std::endl;
     runTest("Device Names", testDeviceNames);
+    runTest("Parametric Equalizer Info Ranges", testParametricEqualizerInfoRanges);
     runTest("Platform Support", testDevicePlatformSupport);
 
     std::cout << "\n-------------------------------------------------------------------" << std::endl;
