@@ -19,7 +19,7 @@ namespace headsetcontrol {
  * A synthetic device that implements ALL capabilities for testing purposes.
  * Uses vendor ID 0xF00B, product ID 0xA00C.
  *
- * Supports multiple test profiles (0-11) to simulate different scenarios:
+ * Supports multiple test profiles (0-12) to simulate different scenarios:
  * - Profile 0: Normal operation
  * - Profile 1: Error conditions
  * - Profile 2: Charging state
@@ -32,6 +32,7 @@ namespace headsetcontrol {
  * - Profile 9: Battery only, no sidetone
  * - Profile 10: Limited capabilities (sidetone, lights, battery only)
  * - Profile 11: Custom equalizer curve active (EQUALIZER_PRESET_CUSTOM)
+ * - Profile 12: Inactive time disabled (0 minutes / never)
  */
 class HeadsetControlTest : public HIDDevice {
 public:
@@ -103,7 +104,8 @@ public:
 
         // CAP_SIDETONE here also reports CAP_SIDETONE_STATUS
         return B(CAP_SIDETONE) | B(CAP_HEADSET_VOLUME) | B(CAP_EQUALIZER_PRESET) | B(CAP_NOISE_FILTER)
-            | B(CAP_MICROPHONE_VOLUME) | B(CAP_VOLUME_LIMITER);
+            | B(CAP_MICROPHONE_VOLUME) | B(CAP_VOLUME_LIMITER)
+            | B(CAP_INACTIVE_TIME) | B(CAP_MICROPHONE_MUTE_LED_BRIGHTNESS);
     }
 
     std::optional<EqualizerInfo> getEqualizerInfo() const override
@@ -254,7 +256,27 @@ public:
         return InactiveTimeResult {
             .minutes     = minutes,
             .min_minutes = 0,
-            .max_minutes = 255
+            .max_minutes = 90
+        };
+    }
+
+    Result<InactiveTimeResult> getInactiveTime([[maybe_unused]] hid_device* device_handle) override
+    {
+        if (test_profile == 1) {
+            return DeviceError::hidError("Test error condition");
+        }
+        if (test_profile == 12) {
+            return InactiveTimeResult {
+                .minutes     = 0,
+                .min_minutes = 0,
+                .max_minutes = 90
+            };
+        }
+
+        return InactiveTimeResult {
+            .minutes     = 30,
+            .min_minutes = 0,
+            .max_minutes = 90
         };
     }
 
@@ -289,6 +311,15 @@ public:
     Result<MicMuteLedBrightnessResult> setMicMuteLedBrightness([[maybe_unused]] hid_device* device_handle, uint8_t brightness) override
     {
         return MicMuteLedBrightnessResult { .brightness = brightness, .min_brightness = 0, .max_brightness = 100 };
+    }
+
+    Result<MicMuteLedBrightnessResult> getMicMuteLedBrightness([[maybe_unused]] hid_device* device_handle) override
+    {
+        if (test_profile == 1) {
+            return DeviceError::hidError("Test error condition");
+        }
+
+        return MicMuteLedBrightnessResult { .brightness = 1, .min_brightness = 0, .max_brightness = 3 };
     }
 
     Result<VolumeLimiterResult> setVolumeLimiter([[maybe_unused]] hid_device* device_handle, bool enabled) override

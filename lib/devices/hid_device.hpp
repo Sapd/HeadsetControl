@@ -272,6 +272,17 @@ public:
     }
 
     /**
+     * @brief Read inactive time (auto power-off timer)
+     *
+     * Only called for devices that list CAP_INACTIVE_TIME in
+     * getReadableCapabilities().
+     */
+    virtual Result<InactiveTimeResult> getInactiveTime(hid_device* /*device_handle*/)
+    {
+        return DeviceError::notSupported("Device cannot read the inactive time setting");
+    }
+
+    /**
      * @brief Get device metadata
      *
      * This can query firmware version, serial number, etc. if device supports it.
@@ -397,6 +408,17 @@ public:
     virtual Result<MicMuteLedBrightnessResult> setMicMuteLedBrightness(hid_device* /*device_handle*/, uint8_t /*brightness*/)
     {
         return DeviceError::notSupported("Device does not support microphone mute LED brightness");
+    }
+
+    /**
+     * @brief Read microphone mute LED brightness
+     *
+     * Only called for devices that list CAP_MICROPHONE_MUTE_LED_BRIGHTNESS in
+     * getReadableCapabilities().
+     */
+    virtual Result<MicMuteLedBrightnessResult> getMicMuteLedBrightness(hid_device* /*device_handle*/)
+    {
+        return DeviceError::notSupported("Device cannot read the microphone mute LED brightness");
     }
 
     /**

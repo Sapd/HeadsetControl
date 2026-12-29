@@ -553,7 +553,7 @@ void testCliHeadsetVolumeOutputs()
     std::string env = exec((base + "env 2>&1").c_str());
     ASSERT_CONTAINS(env, "DEVICE_0_HEADSET_VOLUME_LEVEL=77", "ENV should have normalized level");
     ASSERT_CONTAINS(env, "DEVICE_0_HEADSET_VOLUME_DEVICE_LEVEL=15", "ENV should have native level");
-    ASSERT_CONTAINS(env, "DEVICE_0_READABLE_CAPABILITIES_AMOUNT=6", "ENV should count readable capabilities");
+    ASSERT_CONTAINS(env, "DEVICE_0_READABLE_CAPABILITIES_AMOUNT=8", "ENV should count readable capabilities");
 
     std::string standard = exec(HEADSETCONTROL_EXE " --test-device -d 0xf00b:0xa00c --volume 2>&1");
     ASSERT_CONTAINS(standard, "Headset volume: 77 (device level 15)",
@@ -626,6 +626,39 @@ void testCliSettingReadBackOutputs()
     std::string audio_std = exec(HEADSETCONTROL_EXE " --test-device -d 0xf00b:0xa00c --microphone-volume --volume-limiter 2>&1");
     ASSERT_CONTAINS(audio_std, "Microphone volume: 72", "--microphone-volume without a value should query");
     ASSERT_CONTAINS(audio_std, "Volume limiter: on", "--volume-limiter without a value should query");
+
+    const std::string ux_base = HEADSETCONTROL_EXE " --test-device -d 0xf00b:0xa00c -i --microphone-mute-led-brightness -o ";
+    std::string ux_json       = exec((ux_base + "json 2>&1").c_str());
+    ASSERT_CONTAINS(ux_json, "\"inactive_time\": 30", "JSON should have inactive time");
+    ASSERT_CONTAINS(ux_json, "\"microphone_mute_led_brightness\": 1", "JSON should have mic mute LED brightness");
+    ASSERT_CONTAINS(ux_json, "\"CAP_INACTIVE_TIME\"", "JSON should list inactive time as readable");
+    ASSERT_CONTAINS(ux_json, "\"CAP_MICROPHONE_MUTE_LED_BRIGHTNESS\"", "JSON should list mic mute LED brightness as readable");
+
+    std::string ux_yaml = exec((ux_base + "yaml 2>&1").c_str());
+    ASSERT_CONTAINS(ux_yaml, "inactive_time: 30", "YAML should have inactive time");
+    ASSERT_CONTAINS(ux_yaml, "microphone_mute_led_brightness: 1", "YAML should have mic mute LED brightness");
+
+    std::string ux_env = exec((ux_base + "env 2>&1").c_str());
+    ASSERT_CONTAINS(ux_env, "DEVICE_0_INACTIVE_TIME=30", "ENV should have inactive time");
+    ASSERT_CONTAINS(ux_env, "DEVICE_0_MICROPHONE_MUTE_LED_BRIGHTNESS=1", "ENV should have mic mute LED brightness");
+
+    std::string ux_std = exec(HEADSETCONTROL_EXE " --test-device -d 0xf00b:0xa00c -i --microphone-mute-led-brightness 2>&1");
+    ASSERT_CONTAINS(ux_std, "Inactive time: 30 min", "-i without a value should query");
+    ASSERT_CONTAINS(ux_std, "Microphone mute LED brightness: 1", "--microphone-mute-led-brightness without a value should query");
+
+    std::string ux_short    = exec(HEADSETCONTROL_EXE " --test-device -d 0xf00b:0xa00c -i -c 2>&1");
+    const auto ux_short_val = ux_short.substr(0, ux_short.find_first_of("\r\n"));
+    ASSERT_TRUE(ux_short_val == "30", "short output should print exactly 30 for inactive time");
+
+    std::string ux_never_std = exec(HEADSETCONTROL_EXE " --test-device 12 -d 0xf00b:0xa00c -i 2>&1");
+    ASSERT_CONTAINS(ux_never_std, "Inactive time: never", "standard output should print never for 0 minutes");
+
+    std::string ux_never_short    = exec(HEADSETCONTROL_EXE " --test-device 12 -d 0xf00b:0xa00c -i -c 2>&1");
+    const auto ux_never_short_val = ux_never_short.substr(0, ux_never_short.find_first_of("\r\n"));
+    ASSERT_TRUE(ux_never_short_val == "0", "short output should print exactly 0 for disabled inactive time");
+
+    std::string ux_never_json = exec(HEADSETCONTROL_EXE " --test-device 12 -d 0xf00b:0xa00c -i -o json 2>&1");
+    ASSERT_CONTAINS(ux_never_json, "\"inactive_time\": 0", "JSON should report 0 for disabled inactive time");
 
     std::string standard = exec(HEADSETCONTROL_EXE " --test-device -d 0xf00b:0xa00c -p --noise-filter 2>&1");
     ASSERT_CONTAINS(standard, "Equalizer preset: 2", "-p without a value should query");

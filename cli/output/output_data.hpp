@@ -233,6 +233,8 @@ struct DeviceData {
     std::optional<int> noise_filter;
     std::optional<int> microphone_volume;
     std::optional<bool> volume_limiter;
+    std::optional<int> inactive_time;
+    std::optional<int> mic_mute_led_brightness;
     std::optional<bool> mic_attached;
     std::optional<bool> mic_muted;
     std::optional<EqualizerData> equalizer;
@@ -316,6 +318,14 @@ struct DeviceData {
 
         if (volume_limiter.has_value()) {
             s.write("volume_limiter", *volume_limiter);
+        }
+
+        if (inactive_time.has_value()) {
+            s.write("inactive_time", *inactive_time);
+        }
+
+        if (mic_mute_led_brightness.has_value()) {
+            s.write("microphone_mute_led_brightness", *mic_mute_led_brightness);
         }
 
         if (mic_attached.has_value()) {

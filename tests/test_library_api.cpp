@@ -300,6 +300,8 @@ void testCNullHandling()
     ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_get_mic_volume(nullptr, &setting), "get_mic_volume(null) should fail");
     bool limiter_enabled = false;
     ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_get_volume_limiter(nullptr, &limiter_enabled), "get_volume_limiter(null) should fail");
+    ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_get_inactive_time(nullptr, &setting), "get_inactive_time(null) should fail");
+    ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_get_mic_mute_led_brightness(nullptr, &setting), "get_mic_mute_led_brightness(null) should fail");
     ASSERT_EQ(0, hsc_get_readable_capabilities(nullptr), "get_readable_capabilities(null) should be 0");
 
     ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_set_light_color(nullptr, 0, 0, 0), "set_light_color(null) should fail");
@@ -387,9 +389,10 @@ void testCppTestDeviceMode()
             ASSERT_TRUE(headset.canRead(CAP_HEADSET_VOLUME), "Test device should read back headset volume");
             ASSERT_FALSE(headset.canRead(CAP_LIGHTS), "Test device can't read back lights");
             ASSERT_EQ(B(CAP_SIDETONE) | B(CAP_HEADSET_VOLUME) | B(CAP_EQUALIZER_PRESET) | B(CAP_NOISE_FILTER)
-                    | B(CAP_MICROPHONE_VOLUME) | B(CAP_VOLUME_LIMITER),
+                    | B(CAP_MICROPHONE_VOLUME) | B(CAP_VOLUME_LIMITER)
+                    | B(CAP_INACTIVE_TIME) | B(CAP_MICROPHONE_MUTE_LED_BRIGHTNESS),
                 headset.readableCapabilitiesMask(),
-                "Readable mask should include sidetone, headset volume, equalizer preset, noise filter, mic volume and volume limiter");
+                "Readable mask should include sidetone, headset volume, equalizer preset, noise filter, mic volume, volume limiter, inactive time and mic mute LED brightness");
 
             auto mic_volume_read = headset.getMicVolume();
             ASSERT_TRUE(mic_volume_read.hasValue(), "Mic volume read should return success");
@@ -682,6 +685,20 @@ void testCTestDeviceMode()
             ASSERT_EQ(HSC_RESULT_OK, hsc_get_volume_limiter(headsets[i], &volume_limiter), "Volume limiter read should succeed");
             ASSERT_TRUE(volume_limiter, "Volume limiter read should be true");
             ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_get_volume_limiter(headsets[i], NULL), "Volume limiter read with NULL should fail");
+
+            uint8_t inactive_time = 0;
+            ASSERT_TRUE((hsc_get_readable_capabilities(headsets[i]) & (1 << HSC_CAP_INACTIVE_TIME)) != 0,
+                "Inactive time should be readable");
+            ASSERT_EQ(HSC_RESULT_OK, hsc_get_inactive_time(headsets[i], &inactive_time), "Inactive time read should succeed");
+            ASSERT_EQ(30, inactive_time, "Inactive time read should be 30");
+            ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_get_inactive_time(headsets[i], NULL), "Inactive time read with NULL should fail");
+
+            uint8_t mute_led = 0;
+            ASSERT_TRUE((hsc_get_readable_capabilities(headsets[i]) & (1 << HSC_CAP_MICROPHONE_MUTE_LED_BRIGHTNESS)) != 0,
+                "Mic mute LED brightness should be readable");
+            ASSERT_EQ(HSC_RESULT_OK, hsc_get_mic_mute_led_brightness(headsets[i], &mute_led), "Mic mute LED brightness read should succeed");
+            ASSERT_EQ(1, mute_led, "Mic mute LED brightness read should be 1");
+            ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_get_mic_mute_led_brightness(headsets[i], NULL), "Mic mute LED brightness read with NULL should fail");
             ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_set_sidetone(headsets[i], 255, NULL), "Sidetone 255 should be rejected");
             ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_set_mic_volume(headsets[i], 200), "Microphone volume 200 should be rejected");
 

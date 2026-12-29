@@ -286,6 +286,12 @@ inline void FeatureHandlerRegistry::registerAllHandlers()
             return r.error();
         return FeatureOutput::success(r->minutes);
     });
+    registerHandler(CAP_INACTIVE_TIME, CAPABILITYTYPE_INFO, [](HIDDevice* dev, hid_device* h, const FeatureParam&) -> Result<FeatureOutput> {
+        auto r = dev->getInactiveTime(h);
+        if (r.hasError())
+            return r.error();
+        return FeatureOutput::success(r->minutes);
+    });
 
     // CAP_CHATMIX_STATUS
     registerHandler(CAP_CHATMIX_STATUS, CAPABILITYTYPE_INFO, [](HIDDevice* dev, hid_device* h, const FeatureParam&) -> Result<FeatureOutput> {
@@ -345,6 +351,12 @@ inline void FeatureHandlerRegistry::registerAllHandlers()
     // CAP_MICROPHONE_MUTE_LED_BRIGHTNESS
     registerHandler(CAP_MICROPHONE_MUTE_LED_BRIGHTNESS, CAPABILITYTYPE_ACTION, [](HIDDevice* dev, hid_device* h, const FeatureParam& p) -> Result<FeatureOutput> {
         auto r = dev->setMicMuteLedBrightness(h, getUint8(p));
+        if (r.hasError())
+            return r.error();
+        return FeatureOutput::success(r->brightness);
+    });
+    registerHandler(CAP_MICROPHONE_MUTE_LED_BRIGHTNESS, CAPABILITYTYPE_INFO, [](HIDDevice* dev, hid_device* h, const FeatureParam&) -> Result<FeatureOutput> {
+        auto r = dev->getMicMuteLedBrightness(h);
         if (r.hasError())
             return r.error();
         return FeatureOutput::success(r->brightness);

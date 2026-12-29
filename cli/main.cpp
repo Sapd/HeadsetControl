@@ -217,6 +217,8 @@ struct Options {
     bool request_noise_filter                 = false;
     bool request_microphone_volume            = false;
     bool request_volume_limiter               = false;
+    bool request_inactive_time                = false;
+    bool request_mic_mute_led_brightness      = false;
 
     // Complex settings
     std::optional<EqualizerSettings> equalizer;
@@ -305,7 +307,21 @@ std::optional<cli::ParseError> configureParser(cli::ArgumentParser& parser, Opti
                 opts.light_color = *color;
                 return std::nullopt; }, "Set light color, which also turns the lights on", "RRGGBB")
         .toggle('v', "voice-prompt", opts.voice_prompts_enabled, "Turn voice prompts off (0) or on (1)")
-        .value('i', "inactive-time", opts.inactive_time, uint8_t(0), uint8_t(90), "Set inactive time in minutes", "MINUTES")
+        .custom('i', "inactive-time", cli::ArgRequirement::Optional, [&opts](std::optional<std::string_view> arg) -> std::optional<cli::ParseError> {
+                if (!arg || arg->empty()) {
+                    opts.inactive_time.reset();
+                    opts.request_inactive_time = true;
+                    return std::nullopt;
+                }
+
+                uint8_t minutes {};
+                if (auto error = cli::parseInteger(*arg, minutes, uint8_t(0), uint8_t(90), "inactive-time")) {
+                    return error;
+                }
+
+                opts.inactive_time = minutes;
+                opts.request_inactive_time = false;
+                return std::nullopt; }, "Get inactive time, or set it in minutes", "MINUTES")
         .flag('m', "chatmix", opts.request_chatmix, "Get chat-mix level")
         .value('n', "notificate", opts.notification_sound, uint8_t(0), uint8_t(255), "Play notification sound", "SOUNDID")
         .toggle('r', "rotate-to-mute", opts.rotate_to_mute_enabled, "Toggle rotate to mute")
@@ -376,7 +392,21 @@ std::optional<cli::ParseError> configureParser(cli::ArgumentParser& parser, Opti
                 return std::nullopt; }, "Set parametric EQ bands", "BANDS")
 
         // === Microphone ===
-        .long_value("microphone-mute-led-brightness", opts.mic_mute_led_brightness, uint8_t(0), uint8_t(3), "Set mic mute LED brightness", "LEVEL")
+        .long_custom("microphone-mute-led-brightness", cli::ArgRequirement::Optional, [&opts](std::optional<std::string_view> arg) -> std::optional<cli::ParseError> {
+                if (!arg || arg->empty()) {
+                    opts.mic_mute_led_brightness.reset();
+                    opts.request_mic_mute_led_brightness = true;
+                    return std::nullopt;
+                }
+
+                uint8_t level {};
+                if (auto error = cli::parseInteger(*arg, level, uint8_t(0), uint8_t(3), "microphone-mute-led-brightness")) {
+                    return error;
+                }
+
+                opts.mic_mute_led_brightness = level;
+                opts.request_mic_mute_led_brightness = false;
+                return std::nullopt; }, "Get mic mute LED brightness, or set it", "LEVEL")
         .long_custom("microphone-volume", cli::ArgRequirement::Optional, [&opts](std::optional<std::string_view> arg) -> std::optional<cli::ParseError> {
                 if (!arg || arg->empty()) {
                     opts.mic_volume.reset();
@@ -495,29 +525,33 @@ std::optional<cli::ParseError> configureParser(cli::ArgumentParser& parser, Opti
                     // each variant: capabilities all of them report get an "x", ones
                     // only some report get an "x*" (explained by a footnote below the
                     // table in the README). Capabilities that can also be read back
-                    // get an "r" instead of the "x".
+                    // get an "r" (or "r*" when read-back only applies to some variants).
                     int caps_any     = 0;
                     int caps_all     = 0;
                     int readable_any = 0;
+                    int readable_all = 0;
                     bool first       = true;
                     for (uint16_t pid : device->getProductIds()) {
                         device->setMatchedProductId(pid);
-                        const int caps = device->getAdvertisedCapabilities();
+                        const int caps     = device->getAdvertisedCapabilities();
+                        const int readable = device->getCapabilities() & device->getReadableCapabilities();
                         caps_any |= caps;
                         caps_all = first ? caps : (caps_all & caps);
-                        readable_any |= device->getCapabilities() & device->getReadableCapabilities();
-                        first = false;
+                        readable_any |= readable;
+                        readable_all = first ? readable : (readable_all & readable);
+                        first        = false;
                     }
                     device->setMatchedProductId(0);
                     if (first) { // device without product IDs
-                        caps_any = caps_all = device->getAdvertisedCapabilities();
-                        readable_any        = device->getCapabilities() & device->getReadableCapabilities();
+                        caps_any = caps_all         = device->getAdvertisedCapabilities();
+                        readable_any = readable_all = device->getCapabilities() & device->getReadableCapabilities();
                     }
 
                     for (int j = 0; j < NUM_CAPABILITIES; j++) {
                         const char* mark = (readable_any & B(j)) ? "r" : "x";
                         if (caps_all & B(j)) {
-                            std::cout << " " << mark << " |";
+                            const bool partial_read = (readable_any & B(j)) && !(readable_all & B(j));
+                            std::cout << " " << mark << (partial_read ? "*" : "") << " |";
                         } else if (caps_any & B(j)) {
                             std::cout << " " << mark << "* |";
                         } else {
@@ -1067,7 +1101,7 @@ namespace help {
             sections.push_back({ "MICROPHONE", {} });
             sections.back()
                 .add('r', "rotate-to-mute", getValueHint(CAP_ROTATE_TO_MUTE), "Mute when boom arm raised", CAP_ROTATE_TO_MUTE)
-                .add("microphone-mute-led-brightness", getValueHint(CAP_MICROPHONE_MUTE_LED_BRIGHTNESS), "Mute LED brightness", CAP_MICROPHONE_MUTE_LED_BRIGHTNESS)
+                .add("microphone-mute-led-brightness", getValueHint(CAP_MICROPHONE_MUTE_LED_BRIGHTNESS), "Get or set mute LED brightness", CAP_MICROPHONE_MUTE_LED_BRIGHTNESS)
                 .add("microphone-volume", getValueHint(CAP_MICROPHONE_VOLUME), "Get or set microphone gain level", CAP_MICROPHONE_VOLUME)
                 .add("noise-filter", getValueHint(CAP_NOISE_FILTER), "Get or set microphone noise filter level (0=off, 1=low, 2=high)", CAP_NOISE_FILTER)
                 .add("microphone-attachment-status", "", "Show whether the boom mic is physically attached", CAP_MICROPHONE_ATTACHMENT_STATUS)
@@ -1084,7 +1118,7 @@ namespace help {
             // Power & Bluetooth - value hints from capability descriptors
             sections.push_back({ "POWER & BLUETOOTH", {} });
             sections.back()
-                .add('i', "inactive-time", getValueHint(CAP_INACTIVE_TIME), "Auto-off after N minutes (0=never)", CAP_INACTIVE_TIME)
+                .add('i', "inactive-time", getValueHint(CAP_INACTIVE_TIME), "Get or set auto-off after N minutes (0=never)", CAP_INACTIVE_TIME)
                 .add("bt-when-powered-on", getValueHint(CAP_BT_WHEN_POWERED_ON), "Enable Bluetooth at power-on", CAP_BT_WHEN_POWERED_ON)
                 .add("bt-call-volume", getValueHint(CAP_BT_CALL_VOLUME), "Bluetooth call volume", CAP_BT_CALL_VOLUME)
                 .add("anc-startup-mode", getValueHint(CAP_ANC_STARTUP_MODE), "ANC mode at power-on (0=off, 1=NC, 2=ambient, 3=mode at power off)", CAP_ANC_STARTUP_MODE);
@@ -1249,6 +1283,7 @@ void initializeFeatureRequests(std::vector<DiscoveredDevice>& devices, const Opt
         { CAP_NOTIFICATION_SOUND, CAPABILITYTYPE_ACTION, g_feature_params.notification_val, opts.notification_sound.has_value(), {} },
         { CAP_BATTERY_STATUS, CAPABILITYTYPE_INFO, std::monostate {}, opts.request_battery, {} },
         { CAP_INACTIVE_TIME, CAPABILITYTYPE_ACTION, g_feature_params.inactive_time_val, opts.inactive_time.has_value(), {} },
+        { CAP_INACTIVE_TIME, CAPABILITYTYPE_INFO, std::monostate {}, opts.request_inactive_time, {} },
         { CAP_CHATMIX_STATUS, CAPABILITYTYPE_INFO, std::monostate {}, opts.request_chatmix, {} },
         { CAP_SIDETONE_STATUS, CAPABILITYTYPE_INFO, std::monostate {}, opts.request_sidetone, {} },
         { CAP_VOICE_PROMPTS, CAPABILITYTYPE_ACTION, g_feature_params.voice_prompts_val, opts.voice_prompts_enabled.has_value(), {} },
@@ -1256,6 +1291,7 @@ void initializeFeatureRequests(std::vector<DiscoveredDevice>& devices, const Opt
         { CAP_EQUALIZER_PRESET, CAPABILITYTYPE_ACTION, g_feature_params.equalizer_preset_val, opts.equalizer_preset.has_value(), {} },
         { CAP_EQUALIZER_PRESET, CAPABILITYTYPE_INFO, std::monostate {}, opts.request_equalizer_preset, {} },
         { CAP_MICROPHONE_MUTE_LED_BRIGHTNESS, CAPABILITYTYPE_ACTION, g_feature_params.mic_led_val, opts.mic_mute_led_brightness.has_value(), {} },
+        { CAP_MICROPHONE_MUTE_LED_BRIGHTNESS, CAPABILITYTYPE_INFO, std::monostate {}, opts.request_mic_mute_led_brightness, {} },
         { CAP_MICROPHONE_VOLUME, CAPABILITYTYPE_ACTION, g_feature_params.mic_vol_val, opts.mic_volume.has_value(), {} },
         { CAP_MICROPHONE_VOLUME, CAPABILITYTYPE_INFO, std::monostate {}, opts.request_microphone_volume, {} },
         { CAP_EQUALIZER, CAPABILITYTYPE_ACTION, opts.equalizer.has_value() ? FeatureParam { g_feature_params.equalizer_settings } : FeatureParam { std::monostate {} }, opts.equalizer.has_value(), {} },
