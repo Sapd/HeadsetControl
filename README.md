@@ -177,7 +177,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 | SteelSeries Arctis 9 | All | x | x |   |   | x | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | SteelSeries Arctis Pro Wireless | All | x | x |   |   | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | SteelSeries Arctis Nova 3 | All | x |   |   |   |   |   |   |   | x | x |   | x | x |   |   |   |   |   |   |   |   |   |   |   |   |
-| SteelSeries Arctis Nova (5/5X) | All | r | x |   |   | x | x |   |   | x | x | x | x | x | x |   |   |   | x |   |   |   |   |   |   |   |
+| SteelSeries Arctis Nova (5/5X) | All | r | x |   |   | x | x |   |   | x | x | x | x | r | r |   |   |   | x |   |   |   |   |   |   |   |
 | SteelSeries Arctis Nova 7 | All | x | x |   |   | x | x |   |   | x | x |   | x | x | x | x | x |   | x* |   |   |   |   |   |   |   |
 | SteelSeries Arctis Nova 7P | All |   | x |   |   | x |   |   |   | x | x |   | x | x | x | x | x |   |   |   |   |   |   |   |   |   |
 | SteelSeries Arctis 7+ | All | x | x |   |   | x | x |   |   | x | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
@@ -216,7 +216,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 | Razer BlackShark V2 Pro (PlayStation) | All |   | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | Moondrop GM01 Pro | L |   | x |   | x |   |   | x |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | ATK Neptune N9 V2 Ultra | L/W | x | x |   |   | x |   |   |   | r |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
-| HeadsetControl Test device | All | r | x | x | x | x | x | x | x | r | x | x | x | x | x | x | x | r | x | x | x | x | x | x | r | x |
+| HeadsetControl Test device | All | r | x | x | x | x | x | x | x | r | x | x | x | r | r | x | x | r | x | x | x | x | x | x | r | x |
 
 **Platform:** All = Linux, macOS, Windows | L/M = Linux and macOS only | L/W = Linux and Windows only | L = Linux only
 

@@ -1043,7 +1043,7 @@ namespace help {
             sections.back()
                 .add('s', "sidetone", getValueHint(CAP_SIDETONE), "Get current level or set mic feedback (0-128)", CAP_SIDETONE)
                 .add("volume", getValueHint(CAP_HEADSET_VOLUME), "Get current level or set headset hardware volume (0-128)", CAP_HEADSET_VOLUME)
-                .add("volume-limiter", getValueHint(CAP_VOLUME_LIMITER), "Get or set volume limiter state (0|1)", CAP_VOLUME_LIMITER)
+                .add("volume-limiter", getValueHint(CAP_VOLUME_LIMITER), "Get or set volume limiter state", CAP_VOLUME_LIMITER)
                 .add("anc", getValueHint(CAP_ANC), "ANC mode (0=off, 1=noise cancelling, 2=ambient sound)", CAP_ANC)
                 .add("anc-button-modes", getValueHint(CAP_ANC_BUTTON_MODES), "ANC modes the headset's ANC button cycles through", CAP_ANC_BUTTON_MODES);
 
@@ -1068,7 +1068,7 @@ namespace help {
             sections.back()
                 .add('r', "rotate-to-mute", getValueHint(CAP_ROTATE_TO_MUTE), "Mute when boom arm raised", CAP_ROTATE_TO_MUTE)
                 .add("microphone-mute-led-brightness", getValueHint(CAP_MICROPHONE_MUTE_LED_BRIGHTNESS), "Mute LED brightness", CAP_MICROPHONE_MUTE_LED_BRIGHTNESS)
-                .add("microphone-volume", getValueHint(CAP_MICROPHONE_VOLUME), "Get or set microphone gain level (0-128)", CAP_MICROPHONE_VOLUME)
+                .add("microphone-volume", getValueHint(CAP_MICROPHONE_VOLUME), "Get or set microphone gain level", CAP_MICROPHONE_VOLUME)
                 .add("noise-filter", getValueHint(CAP_NOISE_FILTER), "Get or set microphone noise filter level (0=off, 1=low, 2=high)", CAP_NOISE_FILTER)
                 .add("microphone-attachment-status", "", "Show whether the boom mic is physically attached", CAP_MICROPHONE_ATTACHMENT_STATUS)
                 .add("microphone-mute-status", "", "Show whether the microphone is muted", CAP_MICROPHONE_MUTE_STATUS);

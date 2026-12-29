@@ -609,7 +609,7 @@ void testCliSettingReadBackOutputs()
     ASSERT_CONTAINS(env, "DEVICE_0_NOISE_FILTER=1", "ENV should have the noise filter level");
 
     const std::string audio_base = HEADSETCONTROL_EXE " --test-device -d 0xf00b:0xa00c --microphone-volume --volume-limiter -o ";
-    std::string audio_json = exec((audio_base + "json 2>&1").c_str());
+    std::string audio_json      = exec((audio_base + "json 2>&1").c_str());
     ASSERT_CONTAINS(audio_json, "\"microphone_volume\": 72", "JSON should have microphone volume");
     ASSERT_CONTAINS(audio_json, "\"volume_limiter\":", "JSON should have volume limiter");
     ASSERT_CONTAINS(audio_json, "\"CAP_MICROPHONE_VOLUME\"", "JSON should list microphone volume as readable");

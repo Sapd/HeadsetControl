@@ -196,7 +196,7 @@ void processFeatureRequest(const FeatureRequest& req, DeviceData& dev, std::stri
             dev.volume_limiter = (req.result.value != 0);
         } else if (req.result.status == FEATURE_ERROR) {
             dev.errors.emplace_back(capability_to_string(CAP_VOLUME_LIMITER), req.result.message);
-            dev.status                                             = STATUS_PARTIAL;
+            dev.status = STATUS_PARTIAL;
         }
     } else if (req.type == CAPABILITYTYPE_ACTION) {
         processActionResult(req, dev, device_name);
