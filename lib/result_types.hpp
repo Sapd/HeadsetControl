@@ -266,10 +266,17 @@ struct RotateToMuteResult {
 };
 
 /**
+ * @brief Sentinel preset ID returned by getEqualizerPreset() when the active
+ *        curve does not match any selectable preset (selectable custom slots
+ *        keep their numeric preset ID)
+ */
+inline constexpr uint8_t EQUALIZER_PRESET_CUSTOM = 0xFF;
+
+/**
  * @brief Equalizer preset result
  */
 struct EqualizerPresetResult {
-    uint8_t preset; // Preset ID
+    uint8_t preset; // Preset ID, or EQUALIZER_PRESET_CUSTOM when no selectable preset matches
     uint8_t total_presets; // Total number of presets available
 };
 

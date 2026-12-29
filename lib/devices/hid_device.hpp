@@ -364,6 +364,11 @@ public:
      *
      * Only called for devices that list CAP_EQUALIZER_PRESET in
      * getReadableCapabilities().
+     *
+     * Return EQUALIZER_PRESET_CUSTOM (with success) when the active curve does
+     * not match any selectable preset. Selectable custom slots retain their
+     * numeric preset ID. Reserve DeviceError::notSupported() for devices that
+     * cannot read equalizer presets at all.
      */
     virtual Result<EqualizerPresetResult> getEqualizerPreset(hid_device* /*device_handle*/)
     {

@@ -70,7 +70,7 @@ public:
     OutputData data;
     data.name           = "HeadsetControl";
     data.version        = "1.0.0-test";
-    data.api_version    = "1.11";
+    data.api_version    = "1.12";
     data.hidapi_version = "0.15.0";
 
     DeviceData dev;
@@ -479,6 +479,52 @@ void testBatteryDataSerialization()
     std::cout << "    ✓ BatteryData serialization is correct" << std::endl;
 }
 
+void testEqualizerPresetCustomSerialization()
+{
+    std::cout << "  Testing equalizer_preset_custom serialization..." << std::endl;
+
+    OutputData data             = createTestOutputData();
+    auto& dev                   = data.devices[0];
+    dev.equalizer_preset_custom = true;
+
+    // JSON
+    {
+        std::ostringstream out;
+        JsonSerializer s(out);
+        data.serialize(s);
+        std::string result = out.str();
+        ASSERT_CONTAINS(result, "\"equalizer_preset_custom\": true", "JSON should emit native boolean true");
+        ASSERT_TRUE(result.find("\"equalizer_preset\":") == std::string::npos,
+            "JSON should omit equalizer_preset when custom");
+    }
+
+    // YAML (serializer direct check, mirroring outputYaml)
+    {
+        std::ostringstream out;
+        YamlSerializer s(out);
+        s.beginDocument();
+        s.writeBool("equalizer_preset_custom", true);
+        s.writeBool("flag_false", false);
+        s.endDocument();
+        std::string result = out.str();
+        ASSERT_CONTAINS(result, "equalizer_preset_custom: true", "YAML should emit native boolean true");
+        ASSERT_CONTAINS(result, "flag_false: false", "YAML should emit native boolean false");
+    }
+
+    // ENV (default writeBool maps to 1/0)
+    {
+        std::ostringstream out;
+        EnvSerializer s(out);
+        s.writeBool("DEVICE_0_ACTIVE_EQUALIZER_PRESET_CUSTOM", true);
+        s.writeBool("DEVICE_0_OTHER_FLAG", false);
+        std::string result = out.str();
+        ASSERT_CONTAINS(result, "DEVICE_0_ACTIVE_EQUALIZER_PRESET_CUSTOM=1", "ENV writeBool true should emit 1");
+        ASSERT_CONTAINS(result, "DEVICE_0_OTHER_FLAG=0", "ENV writeBool false should emit 0");
+    }
+
+    std::cout << "    ✓ equalizer_preset_custom serialization is correct" << std::endl;
+}
+
 void testActionDataValue()
 {
     std::cout << "  Testing ActionData value and color..." << std::endl;
@@ -565,6 +611,7 @@ void runAllOutputFormatTests()
     std::cout << "\n=== Integration Tests ===" << std::endl;
     runTest("Full JSON Output", testFullJsonOutput);
     runTest("BatteryData Serialization", testBatteryDataSerialization);
+    runTest("EqualizerPresetCustom Serialization", testEqualizerPresetCustomSerialization);
     runTest("ActionData Value", testActionDataValue);
 
     std::cout << "\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" << std::endl;
