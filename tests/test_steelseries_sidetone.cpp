@@ -444,8 +444,8 @@ void testNova5UxSettingsReadbackAndGating()
         "Nova 5 should advertise inactive time read-back");
     SIDETONE_ASSERT((device.getReadableCapabilities() & B(CAP_MICROPHONE_MUTE_LED_BRIGHTNESS)) != 0,
         "Nova 5 should advertise mic mute LED brightness read-back");
-    SIDETONE_ASSERT((device.getReadableCapabilities() & B(CAP_EQUALIZER_PRESET)) == 0,
-        "Nova 5 should not advertise equalizer preset read-back yet");
+    SIDETONE_ASSERT((device.getReadableCapabilities() & B(CAP_EQUALIZER_PRESET)) != 0,
+        "Nova 5 should advertise equalizer preset read-back");
 
     // Nova 5X (0x2253) keeps 0x20 reads, but must gate unverified 0xa0 reads off.
     SidetoneMockHID hid_5x;
@@ -540,6 +540,130 @@ void testNova5UxSettingsReadbackAndGating()
     SIDETONE_ASSERT(!device.getMicMuteLedBrightness(nullptr).hasValue(), "unknown LED byte should fail");
 }
 
+void testNova5EqualizerPresetReadback()
+{
+    SidetoneMockHID hid;
+    TestableNova5 device(hid);
+    SidetoneMockHID hid_5x;
+    TestableNova5 device_5x(hid_5x, 0x2253);
+
+    SIDETONE_ASSERT((device.getReadableCapabilities() & B(CAP_EQUALIZER_PRESET)) != 0,
+        "Nova 5 should advertise equalizer preset read-back");
+    SIDETONE_ASSERT((device_5x.getReadableCapabilities() & B(CAP_EQUALIZER_PRESET)) != 0,
+        "Nova 5X should advertise equalizer preset read-back from shared 0x20 frame");
+
+    // Round-trip every built-in preset by capturing setEqualizerPreset()'s wire
+    // frame (0x33, bands at 2..61) and shifting it into a 0x20 reply (bands at 1..60).
+    for (uint8_t preset = 0; preset < SteelSeriesArctisNova5::EQUALIZER_PRESETS_COUNT; ++preset) {
+        hid.writes.clear();
+        auto written = device.setEqualizerPreset(nullptr, preset);
+        SIDETONE_ASSERT(written.hasValue() && !hid.writes.empty() && hid.writes[0].size() >= 62,
+            "setEqualizerPreset should write a full 10-band frame");
+
+        std::vector<uint8_t> reply(64, 0);
+        reply[0] = 0x20;
+        std::copy(hid.writes[0].begin() + 2, hid.writes[0].begin() + 62, reply.begin() + 1);
+        reply[61] = 12;
+        reply[62] = 2;
+        reply[63] = 1;
+
+        hid.reads.emplace_back(reply);
+        auto read = device.getEqualizerPreset(nullptr);
+        SIDETONE_ASSERT(read.hasValue() && read->preset == preset
+                && read->total_presets == SteelSeriesArctisNova5::EQUALIZER_PRESETS_COUNT,
+            "captured preset write shifted into 0x20 reply should read back the same preset");
+    }
+
+    // Real 0x20 frames captured from live SteelSeries Arctis Nova 5 (0x1038:0x2232).
+    const std::array<std::vector<uint8_t>, 4> live_presets { {
+        { 0x20, 0x20, 0x00, 0x01, 0x14, 0x86, 0x05, 0x40, 0x00, 0x01, 0x14, 0x86, 0x05, 0x7d, 0x00, 0x01,
+            0x14, 0x86, 0x05, 0xfa, 0x00, 0x01, 0x14, 0x86, 0x05, 0xf4, 0x01, 0x01, 0x14, 0x86, 0x05, 0xe8,
+            0x03, 0x01, 0x14, 0x86, 0x05, 0xd0, 0x07, 0x01, 0x14, 0x86, 0x05, 0xa0, 0x0f, 0x01, 0x14, 0x86,
+            0x05, 0x40, 0x1f, 0x01, 0x14, 0x86, 0x05, 0x80, 0x3e, 0x01, 0x14, 0x86, 0x05, 0x0c, 0x02, 0x01 },
+        { 0x20, 0x20, 0x00, 0x04, 0x1b, 0x86, 0x05, 0x40, 0x00, 0x01, 0x1f, 0x86, 0x05, 0x7d, 0x00, 0x01,
+            0x1c, 0x86, 0x05, 0xfa, 0x00, 0x01, 0x16, 0x86, 0x05, 0xf4, 0x01, 0x01, 0x11, 0x86, 0x05, 0xe8,
+            0x03, 0x01, 0x11, 0x86, 0x05, 0xd0, 0x07, 0x01, 0x12, 0x86, 0x05, 0xa0, 0x0f, 0x01, 0x12, 0x86,
+            0x05, 0x40, 0x1f, 0x01, 0x12, 0x86, 0x05, 0x80, 0x3e, 0x05, 0x12, 0x86, 0x05, 0x0c, 0x02, 0x01 },
+        { 0x20, 0x20, 0x00, 0x04, 0x0a, 0x86, 0x05, 0x40, 0x00, 0x01, 0x0d, 0x86, 0x05, 0x7d, 0x00, 0x01,
+            0x12, 0x86, 0x05, 0xfa, 0x00, 0x01, 0x0d, 0x86, 0x05, 0xf4, 0x01, 0x01, 0x0f, 0x86, 0x05, 0xe8,
+            0x03, 0x01, 0x1c, 0x86, 0x05, 0xd0, 0x07, 0x01, 0x20, 0x86, 0x05, 0xa0, 0x0f, 0x01, 0x0d, 0x86,
+            0x05, 0x40, 0x1f, 0x01, 0x14, 0x86, 0x05, 0x80, 0x3e, 0x01, 0x14, 0x86, 0x05, 0x0c, 0x02, 0x01 },
+        { 0x20, 0x20, 0x00, 0x04, 0x1a, 0x86, 0x05, 0x40, 0x00, 0x01, 0x1b, 0x86, 0x05, 0x7d, 0x00, 0x01,
+            0x17, 0x86, 0x05, 0xfa, 0x00, 0x01, 0x11, 0x86, 0x05, 0xf4, 0x01, 0x01, 0x0c, 0x86, 0x05, 0xe8,
+            0x03, 0x01, 0x0c, 0x86, 0x05, 0xd0, 0x07, 0x01, 0x0f, 0x86, 0x05, 0xa0, 0x0f, 0x01, 0x17, 0x86,
+            0x05, 0x40, 0x1f, 0x01, 0x1a, 0x86, 0x05, 0x80, 0x3e, 0x05, 0x1c, 0x86, 0x05, 0x0c, 0x02, 0x01 },
+    } };
+    for (uint8_t preset = 0; preset < live_presets.size(); ++preset) {
+        hid.reads.emplace_back(live_presets[preset]);
+        auto read = device.getEqualizerPreset(nullptr);
+        SIDETONE_ASSERT(read.hasValue() && read->preset == preset,
+            "live captured 0x20 frame should match built-in preset");
+    }
+
+    // Custom graphic curve (-e 1,0,0,0,0,0,0,0,0,0) captured from live Nova 5.
+    const std::vector<uint8_t> live_custom {
+        0x20, 0x20, 0x00, 0x04, 0x16, 0x86, 0x05, 0x40, 0x00, 0x01, 0x14, 0x86, 0x05, 0x7d, 0x00, 0x01,
+        0x14, 0x86, 0x05, 0xfa, 0x00, 0x01, 0x14, 0x86, 0x05, 0xf4, 0x01, 0x01, 0x14, 0x86, 0x05, 0xe8,
+        0x03, 0x01, 0x14, 0x86, 0x05, 0xd0, 0x07, 0x01, 0x14, 0x86, 0x05, 0xa0, 0x0f, 0x01, 0x14, 0x86,
+        0x05, 0x40, 0x1f, 0x01, 0x14, 0x86, 0x05, 0x80, 0x3e, 0x01, 0x14, 0x86, 0x05, 0x0c, 0x02, 0x01
+    };
+    hid.reads.emplace_back(live_custom);
+    auto custom_res = device.getEqualizerPreset(nullptr);
+    SIDETONE_ASSERT(custom_res.hasValue() && custom_res->preset == EQUALIZER_PRESET_CUSTOM
+            && custom_res->total_presets == SteelSeriesArctisNova5::EQUALIZER_PRESETS_COUNT,
+        "custom graphic curve should return EQUALIZER_PRESET_CUSTOM");
+
+    // A parametric EQ curve with 0 dB gain must NOT falsely match Flat.
+    hid.writes.clear();
+    ParametricEqualizerSettings peq;
+    peq.bands.push_back({ .frequency = 1000.0f, .gain = 0.0f, .q_factor = 1.0f, .type = EqualizerFilterType::Peaking });
+    SIDETONE_ASSERT(device.setParametricEqualizer(nullptr, peq).hasValue() && !hid.writes.empty(),
+        "setParametricEqualizer should succeed");
+    std::vector<uint8_t> peq_reply(64, 0);
+    peq_reply[0] = 0x20;
+    std::copy(hid.writes[0].begin() + 2, hid.writes[0].begin() + 62, peq_reply.begin() + 1);
+    hid.reads.emplace_back(peq_reply);
+    auto peq_res = device.getEqualizerPreset(nullptr);
+    SIDETONE_ASSERT(peq_res.hasValue() && peq_res->preset == EQUALIZER_PRESET_CUSTOM,
+        "0 dB parametric EQ curve must return EQUALIZER_PRESET_CUSTOM, not Flat");
+
+    // Same gains as Bass, but with a different Q factor (0x0582) -> must read as custom.
+    auto altered_q = live_presets[1];
+    altered_q[5]   = 0x82;
+    hid.reads.emplace_back(altered_q);
+    auto altered_q_res = device.getEqualizerPreset(nullptr);
+    SIDETONE_ASSERT(altered_q_res.hasValue() && altered_q_res->preset == EQUALIZER_PRESET_CUSTOM,
+        "matching gains with altered Q must return EQUALIZER_PRESET_CUSTOM");
+
+    // Same gains as Bass, but with a different filter byte -> must read as custom.
+    auto altered_filter = live_presets[1];
+    altered_filter[3]   = 0x01;
+    hid.reads.emplace_back(altered_filter);
+    auto altered_filter_res = device.getEqualizerPreset(nullptr);
+    SIDETONE_ASSERT(altered_filter_res.hasValue() && altered_filter_res->preset == EQUALIZER_PRESET_CUSTOM,
+        "matching gains with altered filter byte must return EQUALIZER_PRESET_CUSTOM");
+
+    // Async 0xb0 status report before 0x20 reply should be skipped.
+    hid.reads.emplace_back(std::vector<uint8_t> { 0xb0, 0x03, 0x03, 0x63 });
+    hid.reads.emplace_back(live_presets[2]);
+    auto async_res = device.getEqualizerPreset(nullptr);
+    SIDETONE_ASSERT(async_res.hasValue() && async_res->preset == 2,
+        "async 0xb0 status report should be skipped");
+
+    // Truncated frame and unexpected opcode must return ProtocolError.
+    hid.reads.emplace_back(std::vector<uint8_t>(60, 0x20));
+    auto short_res = device.getEqualizerPreset(nullptr);
+    SIDETONE_ASSERT(!short_res.hasValue() && short_res.error().code == DeviceError::Code::ProtocolError,
+        "truncated 0x20 frame should return ProtocolError");
+
+    auto bad_opcode = live_presets[0];
+    bad_opcode[0]   = 0x22;
+    hid.reads.emplace_back(bad_opcode);
+    auto bad_op_res = device.getEqualizerPreset(nullptr);
+    SIDETONE_ASSERT(!bad_op_res.hasValue() && bad_op_res.error().code == DeviceError::Code::ProtocolError,
+        "unexpected settings opcode should return ProtocolError");
+}
+
 void runAllSteelSeriesSidetoneTests()
 {
     std::cout << "\n=== SteelSeries Sidetone Tests ===" << std::endl;
@@ -554,6 +678,7 @@ void runAllSteelSeriesSidetoneTests()
     testNova5SidetoneAsyncStatusAndCapabilities();
     testNova5MicVolumeAndVolumeLimiterReadback();
     testNova5UxSettingsReadbackAndGating();
+    testNova5EqualizerPresetReadback();
     std::cout << "  SteelSeries sidetone tests passed" << std::endl;
 }
 
