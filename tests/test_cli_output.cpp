@@ -609,15 +609,15 @@ void testCliSettingReadBackOutputs()
     ASSERT_CONTAINS(env, "DEVICE_0_NOISE_FILTER=1", "ENV should have the noise filter level");
 
     const std::string audio_base = HEADSETCONTROL_EXE " --test-device -d 0xf00b:0xa00c --microphone-volume --volume-limiter -o ";
-    std::string audio_json      = exec((audio_base + "json 2>&1").c_str());
+    std::string audio_json       = exec((audio_base + "json 2>&1").c_str());
     ASSERT_CONTAINS(audio_json, "\"microphone_volume\": 72", "JSON should have microphone volume");
-    ASSERT_CONTAINS(audio_json, "\"volume_limiter\":", "JSON should have volume limiter");
+    ASSERT_CONTAINS(audio_json, "\"volume_limiter\": 1", "JSON should have volume limiter on");
     ASSERT_CONTAINS(audio_json, "\"CAP_MICROPHONE_VOLUME\"", "JSON should list microphone volume as readable");
     ASSERT_CONTAINS(audio_json, "\"CAP_VOLUME_LIMITER\"", "JSON should list volume limiter as readable");
 
     std::string audio_yaml = exec((audio_base + "yaml 2>&1").c_str());
     ASSERT_CONTAINS(audio_yaml, "microphone_volume: 72", "YAML should have microphone volume");
-    ASSERT_CONTAINS(audio_yaml, "volume_limiter:", "YAML should have volume limiter");
+    ASSERT_CONTAINS(audio_yaml, "volume_limiter: 1", "YAML should have volume limiter on");
 
     std::string audio_env = exec((audio_base + "env 2>&1").c_str());
     ASSERT_CONTAINS(audio_env, "DEVICE_0_MICROPHONE_VOLUME=72", "ENV should have microphone volume");
