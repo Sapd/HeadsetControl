@@ -28,7 +28,7 @@ headsetcontrol -o env
 {
   "name": "HeadsetControl",
   "version": "3.0.0",
-  "api_version": "1.11",
+  "api_version": "1.12",
   "device_count": 1,
   "devices": [
     {
@@ -381,7 +381,11 @@ if (headset.supports(CAP_EQUALIZER_PRESET)) {
     // The active preset, on devices that can read it back
     if (headset.canRead(CAP_EQUALIZER_PRESET)) {
         if (auto active = headset.getEqualizerPreset()) {
-            std::cout << "Active preset: " << (int)active->preset << "\n";
+            if (active->preset == EQUALIZER_PRESET_CUSTOM) {
+                std::cout << "Active preset: custom\n";
+            } else {
+                std::cout << "Active preset: " << (int)active->preset << "\n";
+            }
         }
     }
 
@@ -835,7 +839,13 @@ hsc_set_equalizer_preset(headset, 2);
 // The active preset, on devices that can read it back
 uint8_t active_preset;
 if (hsc_get_readable_capabilities(headset) & (1 << HSC_CAP_EQUALIZER_PRESET)) {
-    hsc_get_equalizer_preset(headset, &active_preset);
+    if (hsc_get_equalizer_preset(headset, &active_preset) == HSC_RESULT_OK) {
+        if (active_preset == HSC_EQUALIZER_PRESET_CUSTOM) {
+            printf("Active preset: custom\n");
+        } else {
+            printf("Active preset: %u\n", active_preset);
+        }
+    }
 }
 
 // Custom EQ

@@ -424,7 +424,7 @@ return makeCapabilityDetail(0xffc0, 0x1, 3);
 | `CAP_CHATMIX_STATUS` | Info | Game/chat audio balance |
 | `CAP_VOICE_PROMPTS` | Action | Voice feedback toggle |
 | `CAP_ROTATE_TO_MUTE` | Action | Boom arm mute toggle |
-| `CAP_EQUALIZER_PRESET` | Action | Built-in EQ presets; readable via `getEqualizerPreset()` |
+| `CAP_EQUALIZER_PRESET` | Action | Built-in EQ presets; readable via `getEqualizerPreset()` (return `EQUALIZER_PRESET_CUSTOM` when no built-in preset matches) |
 | `CAP_EQUALIZER` | Action | Custom EQ curve |
 | `CAP_PARAMETRIC_EQUALIZER` | Action | Parametric EQ bands |
 | `CAP_MICROPHONE_MUTE_LED_BRIGHTNESS` | Action | Mute LED brightness |
