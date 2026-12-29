@@ -433,6 +433,13 @@ void testCppTestDeviceMode()
             ASSERT_TRUE(preset_read.hasValue(), "Equalizer preset read should return success");
             ASSERT_EQ(2, preset_read->preset, "Equalizer preset read should be 2");
 
+            headsetcontrol::setTestProfile(11);
+            auto custom_preset = headset.getEqualizerPreset();
+            headsetcontrol::setTestProfile(0);
+            ASSERT_TRUE(custom_preset.hasValue(), "Custom equalizer preset read should succeed");
+            ASSERT_EQ(EQUALIZER_PRESET_CUSTOM, custom_preset->preset, "Custom curve should return EQUALIZER_PRESET_CUSTOM");
+            ASSERT_EQ(4, custom_preset->total_presets, "Custom preset read should preserve total_presets");
+
             ASSERT_TRUE(headset.canRead(CAP_NOISE_FILTER), "Test device should read back the noise filter");
             auto noise_filter_read = headset.getNoiseFilter();
             ASSERT_TRUE(noise_filter_read.hasValue(), "Noise filter read should return success");
@@ -647,6 +654,13 @@ void testCTestDeviceMode()
             ASSERT_EQ(HSC_RESULT_OK, hsc_get_equalizer_preset(headsets[i], &preset), "Equalizer preset read should succeed");
             ASSERT_EQ(2, preset, "Equalizer preset read should be 2");
             ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_get_equalizer_preset(headsets[i], NULL), "Equalizer preset read with NULL should fail");
+
+            hsc_set_test_profile(11);
+            uint8_t custom_preset = 0;
+            const auto custom_rc  = hsc_get_equalizer_preset(headsets[i], &custom_preset);
+            hsc_set_test_profile(0);
+            ASSERT_EQ(HSC_RESULT_OK, custom_rc, "Custom equalizer preset read should return OK");
+            ASSERT_EQ(HSC_EQUALIZER_PRESET_CUSTOM, custom_preset, "Custom curve should return HSC_EQUALIZER_PRESET_CUSTOM");
 
             uint8_t noise_filter = 0;
             ASSERT_TRUE((hsc_get_readable_capabilities(headsets[i]) & (1 << HSC_CAP_NOISE_FILTER)) != 0,

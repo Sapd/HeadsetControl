@@ -19,7 +19,7 @@ namespace headsetcontrol {
  * A synthetic device that implements ALL capabilities for testing purposes.
  * Uses vendor ID 0xF00B, product ID 0xA00C.
  *
- * Supports multiple test profiles (0-10) to simulate different scenarios:
+ * Supports multiple test profiles (0-11) to simulate different scenarios:
  * - Profile 0: Normal operation
  * - Profile 1: Error conditions
  * - Profile 2: Charging state
@@ -31,6 +31,7 @@ namespace headsetcontrol {
  * - Profile 8: Charging, level not yet reported
  * - Profile 9: Battery only, no sidetone
  * - Profile 10: Limited capabilities (sidetone, lights, battery only)
+ * - Profile 11: Custom equalizer curve active (EQUALIZER_PRESET_CUSTOM)
  */
 class HeadsetControlTest : public HIDDevice {
 public:
@@ -449,6 +450,9 @@ public:
     {
         if (test_profile == 1) {
             return DeviceError::hidError("Test error condition");
+        }
+        if (test_profile == 11) {
+            return EqualizerPresetResult { .preset = EQUALIZER_PRESET_CUSTOM, .total_presets = 4 };
         }
 
         return EqualizerPresetResult { .preset = 2, .total_presets = 4 };

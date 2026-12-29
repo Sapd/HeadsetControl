@@ -210,7 +210,9 @@ public:
     /**
      * @brief Read the active equalizer preset
      *
-     * Only available when canRead(CAP_EQUALIZER_PRESET) is true.
+     * Only available when canRead(CAP_EQUALIZER_PRESET) is true. Returns
+     * EQUALIZER_PRESET_CUSTOM on success when the active curve does not match
+     * any selectable preset. Selectable custom slots retain their numeric ID.
      */
     [[nodiscard]] Result<EqualizerPresetResult> getEqualizerPreset();
 

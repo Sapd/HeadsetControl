@@ -487,13 +487,26 @@ HSC_API hsc_result_t hsc_get_headset_volume(hsc_headset_t headset, hsc_headset_v
 HSC_API hsc_result_t hsc_set_equalizer_preset(hsc_headset_t headset, uint8_t preset);
 
 /**
+ * Returned in *preset by hsc_get_equalizer_preset() when the active curve
+ * does not match any selectable preset. Selectable custom slots (for example
+ * numbered custom slots on Audeze Maxwell headsets) retain their numeric ID.
+ */
+#define HSC_EQUALIZER_PRESET_CUSTOM 0xFF
+
+/**
  * @brief Read the active equalizer preset
  *
  * Only available when HSC_CAP_EQUALIZER_PRESET is set in
  * hsc_get_readable_capabilities().
  *
+ * When the active curve does not match any selectable preset (for example a
+ * free-form custom or parametric EQ), this succeeds and sets *preset to
+ * HSC_EQUALIZER_PRESET_CUSTOM. Selectable custom slots retain their numeric
+ * preset ID. HSC_RESULT_NOT_SUPPORTED means the device cannot read equalizer
+ * presets at all.
+ *
  * @param headset Headset handle
- * @param[out] preset Preset ID, as hsc_set_equalizer_preset() takes it
+ * @param[out] preset Preset ID as hsc_set_equalizer_preset() takes it, or HSC_EQUALIZER_PRESET_CUSTOM
  * @return HSC_RESULT_OK on success, negative error code on failure
  */
 HSC_API hsc_result_t hsc_get_equalizer_preset(hsc_headset_t headset, uint8_t* preset);

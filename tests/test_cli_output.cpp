@@ -656,6 +656,36 @@ void testCliSettingReadBackOutputs()
     std::string failing = exec(HEADSETCONTROL_EXE " --test-device 1 -d 0xf00b:0xa00c -p -o json 2>&1");
     ASSERT_CONTAINS(failing, "\"equalizer preset\":", "a failed read should be reported as an error");
 
+    // Profile 11 reports EQUALIZER_PRESET_CUSTOM (a successful read matching no built-in preset).
+    const std::string custom_base = HEADSETCONTROL_EXE " --test-device 11 -d 0xf00b:0xa00c -p -o ";
+
+    std::string custom_json = exec((custom_base + "json 2>&1").c_str());
+    ASSERT_CONTAINS(custom_json, "\"status\": \"success\"", "custom EQ preset read should keep device status success");
+    ASSERT_CONTAINS(custom_json, "\"equalizer_preset_custom\": true", "JSON should report equalizer_preset_custom as true");
+    ASSERT_NOT_CONTAINS(custom_json, "\"equalizer_preset\":", "JSON should omit equalizer_preset for a custom curve");
+    ASSERT_NOT_CONTAINS(custom_json, "\"errors\":", "custom EQ preset read should not emit an error");
+
+    std::string custom_query = exec(HEADSETCONTROL_EXE " --test-device 11 -d 0xf00b:0xa00c -o json 2>&1");
+    ASSERT_CONTAINS(custom_query, "\"status\": \"success\"", "pure query with custom EQ should stay success");
+    ASSERT_CONTAINS(custom_query, "\"equalizer_preset_custom\": true", "pure query JSON should report equalizer_preset_custom as true");
+    ASSERT_NOT_CONTAINS(custom_query, "\"equalizer_preset\":", "pure query JSON should omit equalizer_preset for a custom curve");
+    ASSERT_NOT_CONTAINS(custom_query, "\"errors\":", "pure query with custom EQ should not emit errors");
+
+    std::string custom_yaml = exec((custom_base + "yaml 2>&1").c_str());
+    ASSERT_CONTAINS(custom_yaml, "equalizer_preset_custom: true", "YAML should report equalizer_preset_custom as true");
+    ASSERT_NOT_CONTAINS(custom_yaml, "\n    equalizer_preset:", "YAML should omit equalizer_preset for a custom curve");
+
+    std::string custom_env = exec((custom_base + "env 2>&1").c_str());
+    ASSERT_CONTAINS(custom_env, "DEVICE_0_ACTIVE_EQUALIZER_PRESET_CUSTOM=1", "ENV should report ACTIVE_EQUALIZER_PRESET_CUSTOM=1");
+    ASSERT_NOT_CONTAINS(custom_env, "DEVICE_0_ACTIVE_EQUALIZER_PRESET=", "ENV should omit ACTIVE_EQUALIZER_PRESET for a custom curve");
+    ASSERT_NOT_CONTAINS(custom_env, "DEVICE_0_EQUALIZER_PRESET_CUSTOM", "custom flag must not share the preset curves' EQUALIZER_PRESET_ prefix");
+
+    std::string custom_std = exec(HEADSETCONTROL_EXE " --test-device 11 -d 0xf00b:0xa00c -p 2>&1");
+    ASSERT_CONTAINS(custom_std, "Equalizer preset: custom", "standard output should print custom");
+
+    std::string custom_short = exec(HEADSETCONTROL_EXE " --test-device 11 -d 0xf00b:0xa00c -p -c 2>&1");
+    ASSERT_CONTAINS(custom_short, "-1", "short output should print -1 for custom preset");
+
     std::cout << "    OK equalizer preset and noise filter outputs" << std::endl;
 }
 

@@ -40,6 +40,11 @@ public:
     virtual void write(std::string_view key, int value)              = 0;
     virtual void write(std::string_view key, double value)           = 0;
 
+    // Dedicated boolean writer so JSON/YAML can emit native true/false without
+    // changing existing boolean-like fields (mic_attached, mic_muted,
+    // volume_limiter) that stay 1/0 via write(key, int) for API compatibility.
+    virtual void writeBool(std::string_view key, bool value) { write(key, value ? 1 : 0); }
+
     // Array items
     virtual void writeArrayItem(std::string_view value) = 0;
     virtual void writeArrayItem(int value)              = 0;
@@ -169,6 +174,14 @@ public:
         writeComma();
         writeIndent();
         out_ << std::format("\"{}\": {}", key, value);
+        needs_comma_ = true;
+    }
+
+    void writeBool(std::string_view key, bool value) override
+    {
+        writeComma();
+        writeIndent();
+        out_ << std::format("\"{}\": {}", key, value ? "true" : "false");
         needs_comma_ = true;
     }
 
@@ -351,6 +364,12 @@ public:
     {
         writeKey(key);
         out_ << std::format(": {}\n", value);
+    }
+
+    void writeBool(std::string_view key, bool value) override
+    {
+        writeKey(key);
+        out_ << std::format(": {}\n", value ? "true" : "false");
     }
 
     void writeArrayItem(std::string_view value) override
