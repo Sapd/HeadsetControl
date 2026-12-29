@@ -446,6 +446,28 @@ public:
     }
 
     /**
+     * @brief Read the microphone volume level
+     *
+     * Only called for devices that list CAP_MICROPHONE_VOLUME in
+     * getReadableCapabilities().
+     */
+    virtual Result<MicVolumeResult> getMicVolume(hid_device* /*device_handle*/)
+    {
+        return DeviceError::notSupported("Device cannot read the microphone volume level");
+    }
+
+    /**
+     * @brief Read whether the volume limiter is enabled
+     *
+     * Only called for devices that list CAP_VOLUME_LIMITER in
+     * getReadableCapabilities().
+     */
+    virtual Result<VolumeLimiterResult> getVolumeLimiter(hid_device* /*device_handle*/)
+    {
+        return DeviceError::notSupported("Device cannot read the volume limiter state");
+    }
+
+    /**
      * @brief Set headphone active noise cancellation mode (0=off, 1=ANC, 2=ambient)
      */
     virtual Result<AncResult> setAnc(hid_device* /*device_handle*/, uint8_t /*mode*/)

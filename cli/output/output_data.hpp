@@ -230,6 +230,8 @@ struct DeviceData {
     std::optional<HeadsetVolumeData> headset_volume;
     std::optional<int> equalizer_preset; // active preset, as -p takes it
     std::optional<int> noise_filter;
+    std::optional<int> microphone_volume;
+    std::optional<bool> volume_limiter;
     std::optional<bool> mic_attached;
     std::optional<bool> mic_muted;
     std::optional<EqualizerData> equalizer;
@@ -303,6 +305,14 @@ struct DeviceData {
 
         if (noise_filter.has_value()) {
             s.write("noise_filter", *noise_filter);
+        }
+
+        if (microphone_volume.has_value()) {
+            s.write("microphone_volume", *microphone_volume);
+        }
+
+        if (volume_limiter.has_value()) {
+            s.write("volume_limiter", *volume_limiter);
         }
 
         if (mic_attached.has_value()) {

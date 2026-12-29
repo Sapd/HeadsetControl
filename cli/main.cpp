@@ -215,6 +215,8 @@ struct Options {
     bool request_headset_volume               = false;
     bool request_equalizer_preset             = false;
     bool request_noise_filter                 = false;
+    bool request_microphone_volume            = false;
+    bool request_volume_limiter               = false;
 
     // Complex settings
     std::optional<EqualizerSettings> equalizer;
@@ -375,7 +377,21 @@ std::optional<cli::ParseError> configureParser(cli::ArgumentParser& parser, Opti
 
         // === Microphone ===
         .long_value("microphone-mute-led-brightness", opts.mic_mute_led_brightness, uint8_t(0), uint8_t(3), "Set mic mute LED brightness", "LEVEL")
-        .long_value("microphone-volume", opts.mic_volume, uint8_t(0), uint8_t(128), "Set microphone volume", "VOLUME")
+        .long_custom("microphone-volume", cli::ArgRequirement::Optional, [&opts](std::optional<std::string_view> arg) -> std::optional<cli::ParseError> {
+                if (!arg || arg->empty()) {
+                    opts.mic_volume.reset();
+                    opts.request_microphone_volume = true;
+                    return std::nullopt;
+                }
+
+                uint8_t volume {};
+                if (auto error = cli::parseInteger(*arg, volume, uint8_t(0), uint8_t(128), "microphone-volume")) {
+                    return error;
+                }
+
+                opts.mic_volume = volume;
+                opts.request_microphone_volume = false;
+                return std::nullopt; }, "Get the microphone volume level, or set it to VOLUME", "VOLUME")
 
         // === Volume ===
         .long_custom("volume", cli::ArgRequirement::Optional, [&opts](std::optional<std::string_view> arg) -> std::optional<cli::ParseError> {
@@ -393,7 +409,23 @@ std::optional<cli::ParseError> configureParser(cli::ArgumentParser& parser, Opti
                 opts.headset_volume = level;
                 opts.request_headset_volume = false;
                 return std::nullopt; }, "Get current headset hardware volume, or set it to LEVEL", "LEVEL")
-        .long_toggle("volume-limiter", opts.volume_limiter_enabled, "Toggle volume limiter")
+        .long_custom("volume-limiter", cli::ArgRequirement::Optional, [&opts](std::optional<std::string_view> arg) -> std::optional<cli::ParseError> {
+                if (!arg || arg->empty()) {
+                    opts.volume_limiter_enabled.reset();
+                    opts.request_volume_limiter = true;
+                    return std::nullopt;
+                }
+
+                if (*arg == "0") {
+                    opts.volume_limiter_enabled = false;
+                } else if (*arg == "1") {
+                    opts.volume_limiter_enabled = true;
+                } else {
+                    return cli::ParseError { std::format("expected 0 or 1, got '{}'", *arg), "volume-limiter" };
+                }
+
+                opts.request_volume_limiter = false;
+                return std::nullopt; }, "Get the volume limiter state, or toggle it (0|1)", "0|1")
 
         // === Bluetooth ===
         .long_toggle("bt-when-powered-on", opts.bt_when_powered_on, "Bluetooth on at power-on")
@@ -1011,7 +1043,7 @@ namespace help {
             sections.back()
                 .add('s', "sidetone", getValueHint(CAP_SIDETONE), "Get current level or set mic feedback (0-128)", CAP_SIDETONE)
                 .add("volume", getValueHint(CAP_HEADSET_VOLUME), "Get current level or set headset hardware volume (0-128)", CAP_HEADSET_VOLUME)
-                .add("volume-limiter", getValueHint(CAP_VOLUME_LIMITER), "Enable/disable volume limiter", CAP_VOLUME_LIMITER)
+                .add("volume-limiter", getValueHint(CAP_VOLUME_LIMITER), "Get or set volume limiter state", CAP_VOLUME_LIMITER)
                 .add("anc", getValueHint(CAP_ANC), "ANC mode (0=off, 1=noise cancelling, 2=ambient sound)", CAP_ANC)
                 .add("anc-button-modes", getValueHint(CAP_ANC_BUTTON_MODES), "ANC modes the headset's ANC button cycles through", CAP_ANC_BUTTON_MODES);
 
@@ -1036,7 +1068,7 @@ namespace help {
             sections.back()
                 .add('r', "rotate-to-mute", getValueHint(CAP_ROTATE_TO_MUTE), "Mute when boom arm raised", CAP_ROTATE_TO_MUTE)
                 .add("microphone-mute-led-brightness", getValueHint(CAP_MICROPHONE_MUTE_LED_BRIGHTNESS), "Mute LED brightness", CAP_MICROPHONE_MUTE_LED_BRIGHTNESS)
-                .add("microphone-volume", getValueHint(CAP_MICROPHONE_VOLUME), "Microphone gain level", CAP_MICROPHONE_VOLUME)
+                .add("microphone-volume", getValueHint(CAP_MICROPHONE_VOLUME), "Get or set microphone gain level", CAP_MICROPHONE_VOLUME)
                 .add("noise-filter", getValueHint(CAP_NOISE_FILTER), "Get or set microphone noise filter level (0=off, 1=low, 2=high)", CAP_NOISE_FILTER)
                 .add("microphone-attachment-status", "", "Show whether the boom mic is physically attached", CAP_MICROPHONE_ATTACHMENT_STATUS)
                 .add("microphone-mute-status", "", "Show whether the microphone is muted", CAP_MICROPHONE_MUTE_STATUS);
@@ -1225,9 +1257,11 @@ void initializeFeatureRequests(std::vector<DiscoveredDevice>& devices, const Opt
         { CAP_EQUALIZER_PRESET, CAPABILITYTYPE_INFO, std::monostate {}, opts.request_equalizer_preset, {} },
         { CAP_MICROPHONE_MUTE_LED_BRIGHTNESS, CAPABILITYTYPE_ACTION, g_feature_params.mic_led_val, opts.mic_mute_led_brightness.has_value(), {} },
         { CAP_MICROPHONE_VOLUME, CAPABILITYTYPE_ACTION, g_feature_params.mic_vol_val, opts.mic_volume.has_value(), {} },
+        { CAP_MICROPHONE_VOLUME, CAPABILITYTYPE_INFO, std::monostate {}, opts.request_microphone_volume, {} },
         { CAP_EQUALIZER, CAPABILITYTYPE_ACTION, opts.equalizer.has_value() ? FeatureParam { g_feature_params.equalizer_settings } : FeatureParam { std::monostate {} }, opts.equalizer.has_value(), {} },
         { CAP_PARAMETRIC_EQUALIZER, CAPABILITYTYPE_ACTION, opts.parametric_equalizer.has_value() ? FeatureParam { g_feature_params.parametric_eq_settings } : FeatureParam { std::monostate {} }, opts.parametric_equalizer.has_value(), {} },
         { CAP_VOLUME_LIMITER, CAPABILITYTYPE_ACTION, g_feature_params.volume_limiter_val, opts.volume_limiter_enabled.has_value(), {} },
+        { CAP_VOLUME_LIMITER, CAPABILITYTYPE_INFO, std::monostate {}, opts.request_volume_limiter, {} },
         { CAP_BT_WHEN_POWERED_ON, CAPABILITYTYPE_ACTION, g_feature_params.bt_power_val, opts.bt_when_powered_on.has_value(), {} },
         { CAP_BT_CALL_VOLUME, CAPABILITYTYPE_ACTION, g_feature_params.bt_call_vol_val, opts.bt_call_volume.has_value(), {} },
         { CAP_NOISE_FILTER, CAPABILITYTYPE_ACTION, g_feature_params.noise_filter_val, opts.noise_filter.has_value(), {} },

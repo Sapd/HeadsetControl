@@ -297,6 +297,9 @@ void testCNullHandling()
     uint8_t setting = 0;
     ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_get_equalizer_preset(nullptr, &setting), "get_equalizer_preset(null) should fail");
     ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_get_noise_filter(nullptr, &setting), "get_noise_filter(null) should fail");
+    ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_get_mic_volume(nullptr, &setting), "get_mic_volume(null) should fail");
+    bool limiter_enabled = false;
+    ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_get_volume_limiter(nullptr, &limiter_enabled), "get_volume_limiter(null) should fail");
     ASSERT_EQ(0, hsc_get_readable_capabilities(nullptr), "get_readable_capabilities(null) should be 0");
 
     ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_set_light_color(nullptr, 0, 0, 0), "set_light_color(null) should fail");
@@ -383,9 +386,18 @@ void testCppTestDeviceMode()
 
             ASSERT_TRUE(headset.canRead(CAP_HEADSET_VOLUME), "Test device should read back headset volume");
             ASSERT_FALSE(headset.canRead(CAP_LIGHTS), "Test device can't read back lights");
-            ASSERT_EQ(B(CAP_SIDETONE) | B(CAP_HEADSET_VOLUME) | B(CAP_EQUALIZER_PRESET) | B(CAP_NOISE_FILTER),
+            ASSERT_EQ(B(CAP_SIDETONE) | B(CAP_HEADSET_VOLUME) | B(CAP_EQUALIZER_PRESET) | B(CAP_NOISE_FILTER)
+                    | B(CAP_MICROPHONE_VOLUME) | B(CAP_VOLUME_LIMITER),
                 headset.readableCapabilitiesMask(),
-                "Readable mask should be sidetone, headset volume, equalizer preset and noise filter");
+                "Readable mask should include sidetone, headset volume, equalizer preset, noise filter, mic volume and volume limiter");
+
+            auto mic_volume_read = headset.getMicVolume();
+            ASSERT_TRUE(mic_volume_read.hasValue(), "Mic volume read should return success");
+            ASSERT_EQ(72, mic_volume_read->volume, "Mic volume read should be 72");
+
+            auto volume_limiter_read = headset.getVolumeLimiter();
+            ASSERT_TRUE(volume_limiter_read.hasValue(), "Volume limiter read should return success");
+            ASSERT_TRUE(volume_limiter_read->enabled, "Volume limiter read should be true");
 
             auto volume_read = headset.getHeadsetVolume();
             ASSERT_TRUE(volume_read.hasValue(), "Headset volume read should return success");
@@ -642,6 +654,20 @@ void testCTestDeviceMode()
             ASSERT_EQ(HSC_RESULT_OK, hsc_get_noise_filter(headsets[i], &noise_filter), "Noise filter read should succeed");
             ASSERT_EQ(1, noise_filter, "Noise filter read should be 1");
             ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_get_noise_filter(headsets[i], NULL), "Noise filter read with NULL should fail");
+
+            uint8_t mic_volume = 0;
+            ASSERT_TRUE((hsc_get_readable_capabilities(headsets[i]) & (1 << HSC_CAP_MICROPHONE_VOLUME)) != 0,
+                "Microphone volume should be readable");
+            ASSERT_EQ(HSC_RESULT_OK, hsc_get_mic_volume(headsets[i], &mic_volume), "Microphone volume read should succeed");
+            ASSERT_EQ(72, mic_volume, "Microphone volume read should be 72");
+            ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_get_mic_volume(headsets[i], NULL), "Microphone volume read with NULL should fail");
+
+            bool volume_limiter = false;
+            ASSERT_TRUE((hsc_get_readable_capabilities(headsets[i]) & (1 << HSC_CAP_VOLUME_LIMITER)) != 0,
+                "Volume limiter should be readable");
+            ASSERT_EQ(HSC_RESULT_OK, hsc_get_volume_limiter(headsets[i], &volume_limiter), "Volume limiter read should succeed");
+            ASSERT_TRUE(volume_limiter, "Volume limiter read should be true");
+            ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_get_volume_limiter(headsets[i], NULL), "Volume limiter read with NULL should fail");
             ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_set_sidetone(headsets[i], 255, NULL), "Sidetone 255 should be rejected");
             ASSERT_EQ(HSC_RESULT_INVALID_PARAM, hsc_set_mic_volume(headsets[i], 200), "Microphone volume 200 should be rejected");
 
