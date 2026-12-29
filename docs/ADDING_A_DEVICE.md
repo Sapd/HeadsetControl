@@ -428,8 +428,8 @@ return makeCapabilityDetail(0xffc0, 0x1, 3);
 | `CAP_EQUALIZER` | Action | Custom EQ curve |
 | `CAP_PARAMETRIC_EQUALIZER` | Action | Parametric EQ bands |
 | `CAP_MICROPHONE_MUTE_LED_BRIGHTNESS` | Action | Mute LED brightness |
-| `CAP_MICROPHONE_VOLUME` | Action | Mic gain level |
-| `CAP_VOLUME_LIMITER` | Action | Volume limiter toggle |
+| `CAP_MICROPHONE_VOLUME` | Action | Mic gain level; readable via `getMicVolume()` |
+| `CAP_VOLUME_LIMITER` | Action | Volume limiter toggle; readable via `getVolumeLimiter()` |
 | `CAP_BT_WHEN_POWERED_ON` | Action | Bluetooth auto-connect |
 | `CAP_BT_CALL_VOLUME` | Action | Bluetooth call volume |
 | `CAP_NOISE_FILTER` | Action | Microphone noise filter; readable via `getNoiseFilter()` |
