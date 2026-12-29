@@ -3,7 +3,9 @@
 #include "../result_types.hpp"
 #include "device_utils.hpp"
 #include "protocols/steelseries_protocol.hpp"
+#include <algorithm>
 #include <array>
+#include <span>
 #include <string_view>
 
 using namespace std::string_view_literals;
@@ -22,6 +24,7 @@ namespace headsetcontrol {
  * - Inactive time (readable on Nova 5 0x2232)
  * - Volume limiter (readable)
  * - Equalizer (10 bands)
+ * - Equalizer preset (4 built-in presets, readable; custom curves return EQUALIZER_PRESET_CUSTOM)
  * - Parametric equalizer (ADVANCED!)
  */
 class SteelSeriesArctisNova5 : public protocols::SteelSeriesNovaDevice<SteelSeriesArctisNova5> {
@@ -45,10 +48,12 @@ public:
     static constexpr int EQUALIZER_FREQ_DISABLED  = 20001;
 
     // Audio settings frame (0x20) offsets: ten 6-byte EQ bands sit at 1..60.
-    static constexpr size_t MIC_VOLUME_OFFSET     = 61;
-    static constexpr size_t SIDETONE_OFFSET       = 62;
-    static constexpr size_t VOLUME_LIMITER_OFFSET = 63;
-    static constexpr uint8_t MIC_VOLUME_MAX_STEP  = 15;
+    static constexpr size_t EQUALIZER_PAYLOAD_OFFSET = 1;
+    static constexpr size_t EQUALIZER_PAYLOAD_SIZE   = static_cast<size_t>(EQUALIZER_BANDS) * 6;
+    static constexpr size_t MIC_VOLUME_OFFSET        = 61;
+    static constexpr size_t SIDETONE_OFFSET          = 62;
+    static constexpr size_t VOLUME_LIMITER_OFFSET    = 63;
+    static constexpr uint8_t MIC_VOLUME_MAX_STEP     = 15;
 
     // UX settings frame (0xa0) offsets (verified on Nova 5 0x2232).
     static constexpr size_t INACTIVE_TIME_OFFSET = 1;
@@ -117,17 +122,19 @@ public:
         return { .usagepage = 0xffc0, .usageid = 0x1, .interface_id = 3 };
     }
 
-    /// Microphone volume (offset 61), sidetone (offset 62), and volume limiter
-    /// (offset 63) are read back out of the 0x20 audio settings frame shared
-    /// across Nova 5 (0x2232) and Nova 5X (0x2253). CAP_SIDETONE is also
-    /// advertised as CAP_SIDETONE_STATUS through getAdvertisedCapabilities().
+    /// Equalizer bands (offset 1..60), microphone volume (offset 61), sidetone
+    /// (offset 62), and volume limiter (offset 63) are read back out of the 0x20
+    /// audio settings frame shared across Nova 5 (0x2232) and Nova 5X (0x2253).
+    /// CAP_SIDETONE is also advertised as CAP_SIDETONE_STATUS through
+    /// getAdvertisedCapabilities().
     ///
     /// UX settings (0xa0: inactive time, mic mute LED brightness) are verified
     /// on 0x2232 only, so gate those two reads on the matched product ID until
     /// a 5X owner confirms 0xa0.
     int getReadableCapabilities() const override
     {
-        int readable = B(CAP_SIDETONE) | B(CAP_MICROPHONE_VOLUME) | B(CAP_VOLUME_LIMITER);
+        int readable = B(CAP_SIDETONE) | B(CAP_EQUALIZER_PRESET)
+            | B(CAP_MICROPHONE_VOLUME) | B(CAP_VOLUME_LIMITER);
         if (getMatchedProductId() == 0x2232) {
             readable |= B(CAP_INACTIVE_TIME) | B(CAP_MICROPHONE_MUTE_LED_BRIGHTNESS);
         }
@@ -569,45 +576,99 @@ public:
         return EqualizerPresetResult { .preset = preset, .total_presets = EQUALIZER_PRESETS_COUNT };
     }
 
-    Result<EqualizerResult> setEqualizer(hid_device* device_handle, const EqualizerSettings& settings) override
+    // Encode ten graphic EQ bands into the 60-byte wire layout shared by
+    // setEqualizer() (bytes 2..61 of 0x33) and getEqualizerPreset() (bytes 1..60 of 0x20).
+    static Result<std::array<uint8_t, EQUALIZER_PAYLOAD_SIZE>> encodeEqualizerBands(
+        std::span<const float> bands)
     {
-        if (settings.size() != EQUALIZER_BANDS) {
+        if (bands.size() != static_cast<size_t>(EQUALIZER_BANDS)) {
             return DeviceError::invalidParameter("Device requires exactly 10 equalizer bands");
         }
 
-        std::array<uint8_t, MSG_SIZE> data {};
-        data[0] = 0x0;
-        data[1] = 0x33;
-
-        for (int i = 0; i < EQUALIZER_BANDS; i++) {
-            float gain_value = settings.bands[i];
+        std::array<uint8_t, EQUALIZER_PAYLOAD_SIZE> payload {};
+        for (size_t i = 0; i < static_cast<size_t>(EQUALIZER_BANDS); ++i) {
+            const float gain_value = bands[i];
             if (gain_value < EQUALIZER_GAIN_MIN || gain_value > EQUALIZER_GAIN_MAX) {
                 return DeviceError::invalidParameter("Gain values must be between -10 and +10");
             }
 
-            uint8_t raw_gain = static_cast<uint8_t>(EQUALIZER_GAIN_BASE + gain_value * 2);
+            const uint8_t raw_gain = static_cast<uint8_t>(EQUALIZER_GAIN_BASE + gain_value * 2);
 
             // Gain flag: 0x01 for baseline, 0x04 for first band with non-baseline gain,
-            // 0x05 for last band with non-baseline gain
+            // 0x05 for last band with non-baseline gain.
             uint8_t gain_flag = 0x01;
             if (raw_gain != EQUALIZER_GAIN_BASE) {
                 if (i == 0) {
                     gain_flag = 0x04;
-                } else if (i == EQUALIZER_BANDS - 1) {
+                } else if (i == static_cast<size_t>(EQUALIZER_BANDS - 1)) {
                     gain_flag = 0x05;
                 }
             }
 
             // Each band: 2 bytes frequency (LE), 1 byte gain flag, 1 byte gain, 2 bytes Q-factor (LE)
-            uint16_t freq       = BAND_FREQUENCIES[i];
-            data[2 + 6 * i]     = freq & 0xFF; // Frequency low byte
-            data[2 + 6 * i + 1] = (freq >> 8) & 0xFF; // Frequency high byte
-            data[2 + 6 * i + 2] = gain_flag;
-            data[2 + 6 * i + 3] = raw_gain;
+            const uint16_t freq = BAND_FREQUENCIES[i];
+            payload[6 * i]      = static_cast<uint8_t>(freq & 0xFF); // Frequency low byte
+            payload[6 * i + 1]  = static_cast<uint8_t>((freq >> 8) & 0xFF); // Frequency high byte
+            payload[6 * i + 2]  = gain_flag;
+            payload[6 * i + 3]  = raw_gain;
             // Default Q-factor: 1.414 * 1000 = 1414 = 0x0586
-            data[2 + 6 * i + 4] = 0x86;
-            data[2 + 6 * i + 5] = 0x05;
+            payload[6 * i + 4] = 0x86;
+            payload[6 * i + 5] = 0x05;
         }
+
+        return payload;
+    }
+
+    Result<EqualizerPresetResult> getEqualizerPreset(hid_device* device_handle) override
+    {
+        auto reply = readAudioSettings(device_handle);
+        if (!reply) {
+            return reply.error();
+        }
+
+        if (reply->bytes_read < EQUALIZER_PAYLOAD_OFFSET + EQUALIZER_PAYLOAD_SIZE) {
+            return DeviceError::protocolError("SteelSeries settings response too short");
+        }
+
+        const std::span<const uint8_t> active(
+            reply->data.data() + EQUALIZER_PAYLOAD_OFFSET, EQUALIZER_PAYLOAD_SIZE);
+
+        constexpr std::array<const std::array<float, EQUALIZER_BANDS>*, EQUALIZER_PRESETS_COUNT> PRESETS {
+            &PRESET_FLAT, &PRESET_BASS, &PRESET_FOCUS, &PRESET_SMILEY
+        };
+
+        for (size_t i = 0; i < PRESETS.size(); ++i) {
+            auto expected = encodeEqualizerBands(*PRESETS[i]);
+            if (!expected) {
+                return expected.error();
+            }
+            if (std::equal(active.begin(), active.end(), expected->begin())) {
+                return EqualizerPresetResult {
+                    .preset        = static_cast<uint8_t>(i),
+                    .total_presets = EQUALIZER_PRESETS_COUNT
+                };
+            }
+        }
+
+        // Any curve that does not match all 60 bytes (including GG curves with
+        // different Q/filter bytes or parametric EQ curves) is a valid custom EQ.
+        return EqualizerPresetResult {
+            .preset        = EQUALIZER_PRESET_CUSTOM,
+            .total_presets = EQUALIZER_PRESETS_COUNT
+        };
+    }
+
+    Result<EqualizerResult> setEqualizer(hid_device* device_handle, const EqualizerSettings& settings) override
+    {
+        auto payload = encodeEqualizerBands(settings.bands);
+        if (!payload) {
+            return payload.error();
+        }
+
+        std::array<uint8_t, MSG_SIZE> data {};
+        data[0] = 0x0;
+        data[1] = 0x33;
+        std::copy(payload->begin(), payload->end(), data.begin() + 2);
 
         auto write_result = writeHID(device_handle, data, MSG_SIZE);
         if (!write_result) {
