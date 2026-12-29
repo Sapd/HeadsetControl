@@ -374,6 +374,67 @@ void testNova5SidetoneAsyncStatusAndCapabilities()
         "Nova 5 should advertise sidetone read-back");
 }
 
+void testNova5MicVolumeAndVolumeLimiterReadback()
+{
+    SidetoneMockHID hid;
+    TestableNova5 device(hid);
+
+    SIDETONE_ASSERT((device.getReadableCapabilities() & B(CAP_MICROPHONE_VOLUME)) != 0,
+        "Nova 5 should advertise mic volume read-back");
+    SIDETONE_ASSERT((device.getReadableCapabilities() & B(CAP_VOLUME_LIMITER)) != 0,
+        "Nova 5 should advertise volume limiter read-back");
+
+    auto makeFrame = [](uint8_t mic_raw, uint8_t sidetone_raw, uint8_t limiter_raw) {
+        std::vector<uint8_t> frame(64, 0);
+        frame[0]  = 0x20;
+        frame[61] = mic_raw;
+        frame[62] = sidetone_raw;
+        frame[63] = limiter_raw;
+        return frame;
+    };
+
+    // Normal values (including async 0xb0 report skip and top-step 15 -> 128).
+    hid.reads.emplace_back(std::vector<uint8_t> { 0xb0, 0x03, 0x03, 0x63 });
+    hid.reads.emplace_back(makeFrame(15, 2, 1));
+    auto mic_max = device.getMicVolume(nullptr);
+    SIDETONE_ASSERT(mic_max.hasValue() && mic_max->volume == 128, "raw mic volume 15 should map to 128");
+
+    hid.reads.emplace_back(makeFrame(15, 2, 1));
+    auto lim_on = device.getVolumeLimiter(nullptr);
+    SIDETONE_ASSERT(lim_on.hasValue() && lim_on->enabled, "raw volume limiter 1 should be true");
+
+    hid.reads.emplace_back(makeFrame(0, 0, 0));
+    auto mic_zero = device.getMicVolume(nullptr);
+    SIDETONE_ASSERT(mic_zero.hasValue() && mic_zero->volume == 0, "raw mic volume 0 should map to 0");
+
+    hid.reads.emplace_back(makeFrame(0, 0, 0));
+    auto lim_off = device.getVolumeLimiter(nullptr);
+    SIDETONE_ASSERT(lim_off.hasValue() && !lim_off->enabled, "raw volume limiter 0 should be false");
+
+    // Round-trip every valid step 0..15 through setMicVolume() (volume / 8, capped at 15).
+    for (uint8_t step = 0; step <= 15; ++step) {
+        hid.reads.emplace_back(makeFrame(step, 0, 0));
+        auto read = device.getMicVolume(nullptr);
+        SIDETONE_ASSERT(read.hasValue(), "valid mic volume step should read");
+        hid.writes.clear();
+        auto write = device.setMicVolume(nullptr, read->volume);
+        SIDETONE_ASSERT(write.hasValue() && !hid.writes.empty(), "setMicVolume should succeed");
+        SIDETONE_ASSERT(hid.writes[0][1] == 0x37 && hid.writes[0][2] == step,
+            "mic volume readback should round-trip through setMicVolume");
+    }
+
+    // Out-of-range and truncated responses must fail.
+    hid.reads.emplace_back(makeFrame(16, 0, 0));
+    SIDETONE_ASSERT(!device.getMicVolume(nullptr).hasValue(), "raw mic volume 16 should fail");
+    hid.reads.emplace_back(std::vector<uint8_t>(61, 0x20));
+    SIDETONE_ASSERT(!device.getMicVolume(nullptr).hasValue(), "short mic volume frame should fail");
+
+    hid.reads.emplace_back(makeFrame(0, 0, 2));
+    SIDETONE_ASSERT(!device.getVolumeLimiter(nullptr).hasValue(), "raw volume limiter 2 should fail");
+    hid.reads.emplace_back(std::vector<uint8_t>(63, 0x20));
+    SIDETONE_ASSERT(!device.getVolumeLimiter(nullptr).hasValue(), "short volume limiter frame should fail");
+}
+
 void runAllSteelSeriesSidetoneTests()
 {
     std::cout << "\n=== SteelSeries Sidetone Tests ===" << std::endl;
@@ -386,6 +447,7 @@ void runAllSteelSeriesSidetoneTests()
     testNova5SidetoneRoundTripsThroughSetter();
     testNova5SidetoneValidation();
     testNova5SidetoneAsyncStatusAndCapabilities();
+    testNova5MicVolumeAndVolumeLimiterReadback();
     std::cout << "  SteelSeries sidetone tests passed" << std::endl;
 }
 

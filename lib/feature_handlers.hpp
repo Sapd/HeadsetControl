@@ -357,10 +357,22 @@ inline void FeatureHandlerRegistry::registerAllHandlers()
             return r.error();
         return FeatureOutput::success(r->volume);
     });
+    registerHandler(CAP_MICROPHONE_VOLUME, CAPABILITYTYPE_INFO, [](HIDDevice* dev, hid_device* h, const FeatureParam&) -> Result<FeatureOutput> {
+        auto r = dev->getMicVolume(h);
+        if (r.hasError())
+            return r.error();
+        return FeatureOutput::success(r->volume);
+    });
 
     // CAP_VOLUME_LIMITER
     registerHandler(CAP_VOLUME_LIMITER, CAPABILITYTYPE_ACTION, [](HIDDevice* dev, hid_device* h, const FeatureParam& p) -> Result<FeatureOutput> {
         auto r = dev->setVolumeLimiter(h, getBool(p));
+        if (r.hasError())
+            return r.error();
+        return FeatureOutput::success(r->enabled ? 1 : 0);
+    });
+    registerHandler(CAP_VOLUME_LIMITER, CAPABILITYTYPE_INFO, [](HIDDevice* dev, hid_device* h, const FeatureParam&) -> Result<FeatureOutput> {
+        auto r = dev->getVolumeLimiter(h);
         if (r.hasError())
             return r.error();
         return FeatureOutput::success(r->enabled ? 1 : 0);

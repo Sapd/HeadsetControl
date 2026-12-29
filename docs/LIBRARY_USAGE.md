@@ -28,7 +28,7 @@ headsetcontrol -o env
 {
   "name": "HeadsetControl",
   "version": "3.0.0",
-  "api_version": "1.10",
+  "api_version": "1.11",
   "device_count": 1,
   "devices": [
     {
@@ -870,6 +870,16 @@ if (hsc_get_parametric_equalizer_info(headset, &peq_info) == HSC_RESULT_OK
 
 // Mic volume
 hsc_set_mic_volume(headset, 100);
+uint8_t mic_volume;
+if (hsc_get_readable_capabilities(headset) & (1 << HSC_CAP_MICROPHONE_VOLUME)) {
+    hsc_get_mic_volume(headset, &mic_volume);
+}
+
+// Volume limiter
+bool volume_limiter;
+if (hsc_get_readable_capabilities(headset) & (1 << HSC_CAP_VOLUME_LIMITER)) {
+    hsc_get_volume_limiter(headset, &volume_limiter);
+}
 
 // Mic noise filter (0 = off, 1 = low, 2 = high)
 hsc_set_noise_filter(headset, 1);

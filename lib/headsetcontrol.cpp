@@ -325,6 +325,14 @@ Result<VolumeLimiterResult> Headset::setVolumeLimiter(bool enabled)
     HEADSET_FEATURE_IMPL(CAP_VOLUME_LIMITER, setVolumeLimiter, enabled);
 }
 
+Result<VolumeLimiterResult> Headset::getVolumeLimiter()
+{
+    if (supports(CAP_VOLUME_LIMITER) && !canRead(CAP_VOLUME_LIMITER)) {
+        return DeviceError::notSupported("Device cannot read the volume limiter state");
+    }
+    HEADSET_FEATURE_IMPL(CAP_VOLUME_LIMITER, getVolumeLimiter);
+}
+
 Result<HeadsetVolumeResult> Headset::setHeadsetVolume(uint8_t volume)
 {
     if (auto error = checkLevelRange(CAP_HEADSET_VOLUME, volume)) {
@@ -391,6 +399,14 @@ Result<MicVolumeResult> Headset::setMicVolume(uint8_t volume)
         return *error;
     }
     HEADSET_FEATURE_IMPL(CAP_MICROPHONE_VOLUME, setMicVolume, volume);
+}
+
+Result<MicVolumeResult> Headset::getMicVolume()
+{
+    if (supports(CAP_MICROPHONE_VOLUME) && !canRead(CAP_MICROPHONE_VOLUME)) {
+        return DeviceError::notSupported("Device cannot read the microphone volume level");
+    }
+    HEADSET_FEATURE_IMPL(CAP_MICROPHONE_VOLUME, getMicVolume);
 }
 
 Result<MicMuteLedBrightnessResult> Headset::setMicMuteLedBrightness(uint8_t brightness)
