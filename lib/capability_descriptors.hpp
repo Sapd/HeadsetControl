@@ -94,10 +94,10 @@ inline constexpr std::array<CapabilityDescriptor, NUM_CAPABILITIES> CAPABILITY_D
         .type        = CAPABILITYTYPE_ACTION,
         .name        = "inactive-time",
         .short_flag  = "-i",
-        .description = "Set auto-shutoff time in minutes (0 = never)",
+        .description = "Get or set auto-shutoff time in minutes (0 = never)",
         .min_value   = 0,
         .max_value   = 90,
-        .value_hint  = "<0-90>" },
+        .value_hint  = "[0-90]" },
 
     // CAP_CHATMIX_STATUS
     {
@@ -171,10 +171,10 @@ inline constexpr std::array<CapabilityDescriptor, NUM_CAPABILITIES> CAPABILITY_D
         .type        = CAPABILITYTYPE_ACTION,
         .name        = "microphone-mute-led-brightness",
         .short_flag  = "",
-        .description = "Set microphone mute LED brightness",
+        .description = "Get or set microphone mute LED brightness",
         .min_value   = 0,
         .max_value   = 3,
-        .value_hint  = "<0-3>" },
+        .value_hint  = "[0-3]" },
 
     // CAP_MICROPHONE_VOLUME
     {

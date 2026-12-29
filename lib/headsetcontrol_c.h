@@ -638,6 +638,14 @@ HSC_API hsc_result_t hsc_get_mic_volume(hsc_headset_t headset, uint8_t* volume);
 HSC_API hsc_result_t hsc_set_mic_mute_led_brightness(hsc_headset_t headset, uint8_t brightness);
 
 /**
+ * @brief Get microphone mute LED brightness
+ *
+ * Only available when HSC_CAP_MICROPHONE_MUTE_LED_BRIGHTNESS is set in
+ * hsc_get_readable_capabilities().
+ */
+HSC_API hsc_result_t hsc_get_mic_mute_led_brightness(hsc_headset_t headset, uint8_t* brightness);
+
+/**
  * @brief Set microphone noise filter level
  *
  * @param headset Headset handle
@@ -725,6 +733,14 @@ HSC_API hsc_result_t hsc_play_notification_sound(hsc_headset_t headset, uint8_t 
  * @return HSC_RESULT_OK on success, negative error code on failure
  */
 HSC_API hsc_result_t hsc_set_inactive_time(hsc_headset_t headset, uint8_t minutes, hsc_inactive_time_t* result);
+
+/**
+ * @brief Get inactive time (auto power-off) in minutes
+ *
+ * Only available when HSC_CAP_INACTIVE_TIME is set in
+ * hsc_get_readable_capabilities().
+ */
+HSC_API hsc_result_t hsc_get_inactive_time(hsc_headset_t headset, uint8_t* minutes);
 
 /**
  * @brief Set Bluetooth when powered on

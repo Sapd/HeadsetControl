@@ -435,6 +435,111 @@ void testNova5MicVolumeAndVolumeLimiterReadback()
     SIDETONE_ASSERT(!device.getVolumeLimiter(nullptr).hasValue(), "short volume limiter frame should fail");
 }
 
+void testNova5UxSettingsReadbackAndGating()
+{
+    SidetoneMockHID hid;
+    TestableNova5 device(hid);
+
+    SIDETONE_ASSERT((device.getReadableCapabilities() & B(CAP_INACTIVE_TIME)) != 0,
+        "Nova 5 should advertise inactive time read-back");
+    SIDETONE_ASSERT((device.getReadableCapabilities() & B(CAP_MICROPHONE_MUTE_LED_BRIGHTNESS)) != 0,
+        "Nova 5 should advertise mic mute LED brightness read-back");
+    SIDETONE_ASSERT((device.getReadableCapabilities() & B(CAP_EQUALIZER_PRESET)) == 0,
+        "Nova 5 should not advertise equalizer preset read-back yet");
+
+    // Nova 5X (0x2253) keeps 0x20 reads, but must gate unverified 0xa0 reads off.
+    SidetoneMockHID hid_5x;
+    TestableNova5 device_5x(hid_5x, 0x2253);
+    SIDETONE_ASSERT((device_5x.getReadableCapabilities() & B(CAP_SIDETONE)) != 0,
+        "Nova 5X should advertise sidetone read-back");
+    SIDETONE_ASSERT((device_5x.getReadableCapabilities() & B(CAP_MICROPHONE_VOLUME)) != 0,
+        "Nova 5X should advertise mic volume read-back");
+    SIDETONE_ASSERT((device_5x.getReadableCapabilities() & B(CAP_VOLUME_LIMITER)) != 0,
+        "Nova 5X should advertise volume limiter read-back");
+    SIDETONE_ASSERT((device_5x.getReadableCapabilities() & B(CAP_INACTIVE_TIME)) == 0,
+        "Nova 5X must not advertise unverified inactive time read-back");
+    SIDETONE_ASSERT((device_5x.getReadableCapabilities() & B(CAP_MICROPHONE_MUTE_LED_BRIGHTNESS)) == 0,
+        "Nova 5X must not advertise unverified mic mute LED brightness read-back");
+
+    auto inactive_5x = device_5x.getInactiveTime(nullptr);
+    SIDETONE_ASSERT(!inactive_5x.hasValue() && inactive_5x.error().code == DeviceError::Code::NotSupported,
+        "Nova 5X getInactiveTime must return NotSupported");
+    auto led_5x = device_5x.getMicMuteLedBrightness(nullptr);
+    SIDETONE_ASSERT(!led_5x.hasValue() && led_5x.error().code == DeviceError::Code::NotSupported,
+        "Nova 5X getMicMuteLedBrightness must return NotSupported");
+    SIDETONE_ASSERT(hid_5x.writes.empty() && hid_5x.reads.empty(),
+        "Nova 5X gated getters must not issue HID I/O");
+
+    auto makeUx = [](uint8_t minutes, uint8_t led_raw) {
+        std::vector<uint8_t> frame(64, 0);
+        frame[0] = 0xa0;
+        frame[1] = minutes;
+        frame[2] = led_raw;
+        return frame;
+    };
+
+    // Skip both async 0xb0 status and broadcast 0x20 reply while awaiting 0xa0.
+    std::vector<uint8_t> audio_frame(64, 0);
+    audio_frame[0] = 0x20;
+    hid.reads.emplace_back(std::vector<uint8_t> { 0xb0, 0x03, 0x03, 0x63 });
+    hid.reads.emplace_back(audio_frame);
+    hid.reads.emplace_back(makeUx(30, 0x01));
+    auto inactive = device.getInactiveTime(nullptr);
+    SIDETONE_ASSERT(inactive.hasValue() && inactive->minutes == 30 && inactive->max_minutes == 90,
+        "inactive time should be 30 min with max 90");
+
+    // Skip broadcast 0xa0 reply while awaiting 0x20.
+    audio_frame[61] = 12;
+    hid.reads.emplace_back(makeUx(30, 0x01));
+    hid.reads.emplace_back(audio_frame);
+    auto mic = device.getMicVolume(nullptr);
+    SIDETONE_ASSERT(mic.hasValue() && mic->volume == 96,
+        "0x20 read should skip interleaved 0xa0 reply");
+
+    // Boundary values for inactive time: 0 (never) and 90 are valid; > 90 must fail.
+    hid.reads.emplace_back(makeUx(0, 0x01));
+    auto inactive_zero = device.getInactiveTime(nullptr);
+    SIDETONE_ASSERT(inactive_zero.hasValue() && inactive_zero->minutes == 0,
+        "inactive time 0 (never) should succeed");
+
+    hid.reads.emplace_back(makeUx(90, 0x01));
+    auto inactive_max = device.getInactiveTime(nullptr);
+    SIDETONE_ASSERT(inactive_max.hasValue() && inactive_max->minutes == 90,
+        "inactive time 90 should succeed");
+
+    hid.reads.emplace_back(makeUx(91, 0x01));
+    auto inactive_invalid = device.getInactiveTime(nullptr);
+    SIDETONE_ASSERT(!inactive_invalid.hasValue() && inactive_invalid.error().code == DeviceError::Code::ProtocolError,
+        "inactive time > 90 should return protocol error");
+
+    hid.writes.clear();
+    auto set_inactive_zero = device.setInactiveTime(nullptr, 0);
+    SIDETONE_ASSERT(set_inactive_zero.hasValue() && set_inactive_zero->minutes == 0 && hid.writes.size() == 1,
+        "setInactiveTime(0) should succeed");
+    auto set_inactive_max = device.setInactiveTime(nullptr, 90);
+    SIDETONE_ASSERT(set_inactive_max.hasValue() && set_inactive_max->minutes == 90 && hid.writes.size() == 2,
+        "setInactiveTime(90) should succeed");
+    auto set_inactive_invalid = device.setInactiveTime(nullptr, 91);
+    SIDETONE_ASSERT(!set_inactive_invalid.hasValue()
+            && set_inactive_invalid.error().code == DeviceError::Code::InvalidParameter
+            && hid.writes.size() == 2,
+        "setInactiveTime(> 90) should return invalidParameter without writing HID");
+
+    // Check all four mute LED brightness mappings (0, 1, 4, 10 -> 0..3) and reject invalid byte.
+    struct LedCase {
+        uint8_t raw;
+        uint8_t expected;
+    };
+    const std::array<LedCase, 4> led_cases { { { 0x00, 0 }, { 0x01, 1 }, { 0x04, 2 }, { 0x0a, 3 } } };
+    for (const auto& [raw, expected] : led_cases) {
+        hid.reads.emplace_back(makeUx(0, raw));
+        auto led = device.getMicMuteLedBrightness(nullptr);
+        SIDETONE_ASSERT(led.hasValue() && led->brightness == expected, "LED brightness mapping should match");
+    }
+    hid.reads.emplace_back(makeUx(0, 0x05));
+    SIDETONE_ASSERT(!device.getMicMuteLedBrightness(nullptr).hasValue(), "unknown LED byte should fail");
+}
+
 void runAllSteelSeriesSidetoneTests()
 {
     std::cout << "\n=== SteelSeries Sidetone Tests ===" << std::endl;
@@ -448,6 +553,7 @@ void runAllSteelSeriesSidetoneTests()
     testNova5SidetoneValidation();
     testNova5SidetoneAsyncStatusAndCapabilities();
     testNova5MicVolumeAndVolumeLimiterReadback();
+    testNova5UxSettingsReadbackAndGating();
     std::cout << "  SteelSeries sidetone tests passed" << std::endl;
 }
 

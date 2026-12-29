@@ -17,9 +17,9 @@ namespace headsetcontrol {
  * - Sidetone (11 levels, readable)
  * - Battery status
  * - Chatmix
- * - Microphone mute LED brightness
+ * - Microphone mute LED brightness (readable on Nova 5 0x2232)
  * - Microphone volume (16 levels, readable)
- * - Inactive time
+ * - Inactive time (readable on Nova 5 0x2232)
  * - Volume limiter (readable)
  * - Equalizer (10 bands)
  * - Parametric equalizer (ADVANCED!)
@@ -49,6 +49,10 @@ public:
     static constexpr size_t SIDETONE_OFFSET       = 62;
     static constexpr size_t VOLUME_LIMITER_OFFSET = 63;
     static constexpr uint8_t MIC_VOLUME_MAX_STEP  = 15;
+
+    // UX settings frame (0xa0) offsets (verified on Nova 5 0x2232).
+    static constexpr size_t INACTIVE_TIME_OFFSET = 1;
+    static constexpr size_t MUTE_LED_OFFSET      = 2;
 
     // Normalised sidetone values to report for each of the eleven device steps.
     // Level 0 is "off" and reports 0; every other entry sits inside the
@@ -114,16 +118,20 @@ public:
     }
 
     /// Microphone volume (offset 61), sidetone (offset 62), and volume limiter
-    /// (offset 63) are read back out of the 0x20 audio settings frame.
-    /// CAP_SIDETONE is also advertised as CAP_SIDETONE_STATUS through
-    /// getAdvertisedCapabilities().
+    /// (offset 63) are read back out of the 0x20 audio settings frame shared
+    /// across Nova 5 (0x2232) and Nova 5X (0x2253). CAP_SIDETONE is also
+    /// advertised as CAP_SIDETONE_STATUS through getAdvertisedCapabilities().
     ///
-    /// Not gated per product ID, unlike the Nova 7 Gen 2: the 5X descriptor
-    /// (0x2253) includes the 5's base descriptor, so both variants share the
-    /// audio_settings struct this reads.
-    constexpr int getReadableCapabilities() const override
+    /// UX settings (0xa0: inactive time, mic mute LED brightness) are verified
+    /// on 0x2232 only, so gate those two reads on the matched product ID until
+    /// a 5X owner confirms 0xa0.
+    int getReadableCapabilities() const override
     {
-        return B(CAP_SIDETONE) | B(CAP_MICROPHONE_VOLUME) | B(CAP_VOLUME_LIMITER);
+        int readable = B(CAP_SIDETONE) | B(CAP_MICROPHONE_VOLUME) | B(CAP_VOLUME_LIMITER);
+        if (getMatchedProductId() == 0x2232) {
+            readable |= B(CAP_INACTIVE_TIME) | B(CAP_MICROPHONE_MUTE_LED_BRIGHTNESS);
+        }
+        return readable;
     }
 
     std::optional<EqualizerInfo> getEqualizerInfo() const override
@@ -289,6 +297,10 @@ public:
 
     Result<InactiveTimeResult> setInactiveTime(hid_device* device_handle, uint8_t minutes) override
     {
+        if (minutes > 90) {
+            return DeviceError::invalidParameter("Inactive time must be between 0 and 90 minutes");
+        }
+
         std::array<uint8_t, 3> cmd { 0x0, 0xA3, minutes };
 
         auto result = writeHID(device_handle, cmd, MSG_SIZE);
@@ -299,7 +311,35 @@ public:
         return InactiveTimeResult {
             .minutes     = minutes,
             .min_minutes = 0,
-            .max_minutes = 255
+            .max_minutes = 90
+        };
+    }
+
+    Result<InactiveTimeResult> getInactiveTime(hid_device* device_handle) override
+    {
+        if (getMatchedProductId() != 0x2232) {
+            return DeviceError::notSupported(
+                "Reading inactive time is only verified for the Arctis Nova 5 (0x2232)");
+        }
+
+        auto reply = readUxSettings(device_handle);
+        if (!reply) {
+            return reply.error();
+        }
+
+        if (reply->bytes_read < INACTIVE_TIME_OFFSET + 1) {
+            return DeviceError::protocolError("SteelSeries UX settings response too short");
+        }
+
+        const uint8_t minutes = reply->data[INACTIVE_TIME_OFFSET];
+        if (minutes > 90) {
+            return DeviceError::protocolError("Invalid SteelSeries inactive time value");
+        }
+
+        return InactiveTimeResult {
+            .minutes     = minutes,
+            .min_minutes = 0,
+            .max_minutes = 90
         };
     }
 
@@ -380,6 +420,47 @@ public:
 
         return MicMuteLedBrightnessResult {
             .brightness     = brightness,
+            .min_brightness = 0,
+            .max_brightness = 3
+        };
+    }
+
+    Result<MicMuteLedBrightnessResult> getMicMuteLedBrightness(hid_device* device_handle) override
+    {
+        if (getMatchedProductId() != 0x2232) {
+            return DeviceError::notSupported(
+                "Reading microphone mute LED brightness is only verified for the Arctis Nova 5 (0x2232)");
+        }
+
+        auto reply = readUxSettings(device_handle);
+        if (!reply) {
+            return reply.error();
+        }
+
+        if (reply->bytes_read < MUTE_LED_OFFSET + 1) {
+            return DeviceError::protocolError("SteelSeries UX settings response too short");
+        }
+
+        uint8_t normalized = 0;
+        switch (reply->data[MUTE_LED_OFFSET]) {
+        case 0x00:
+            normalized = 0;
+            break;
+        case 0x01:
+            normalized = 1;
+            break;
+        case 0x04:
+            normalized = 2;
+            break;
+        case 0x0A:
+            normalized = 3;
+            break;
+        default:
+            return DeviceError::protocolError("Invalid SteelSeries mic mute LED brightness value");
+        }
+
+        return MicMuteLedBrightnessResult {
+            .brightness     = normalized,
             .min_brightness = 0,
             .max_brightness = 3
         };

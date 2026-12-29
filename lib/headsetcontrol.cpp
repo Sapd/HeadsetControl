@@ -414,6 +414,14 @@ Result<MicMuteLedBrightnessResult> Headset::setMicMuteLedBrightness(uint8_t brig
     HEADSET_FEATURE_IMPL(CAP_MICROPHONE_MUTE_LED_BRIGHTNESS, setMicMuteLedBrightness, brightness);
 }
 
+Result<MicMuteLedBrightnessResult> Headset::getMicMuteLedBrightness()
+{
+    if (supports(CAP_MICROPHONE_MUTE_LED_BRIGHTNESS) && !canRead(CAP_MICROPHONE_MUTE_LED_BRIGHTNESS)) {
+        return DeviceError::notSupported("Device cannot read the microphone mute LED brightness");
+    }
+    HEADSET_FEATURE_IMPL(CAP_MICROPHONE_MUTE_LED_BRIGHTNESS, getMicMuteLedBrightness);
+}
+
 Result<NoiseFilterResult> Headset::setNoiseFilter(uint8_t level)
 {
     if (auto error = checkLevelRange(CAP_NOISE_FILTER, level)) {
@@ -468,6 +476,14 @@ Result<NotificationSoundResult> Headset::playNotificationSound(uint8_t soundId)
 Result<InactiveTimeResult> Headset::setInactiveTime(uint8_t minutes)
 {
     HEADSET_FEATURE_IMPL(CAP_INACTIVE_TIME, setInactiveTime, minutes);
+}
+
+Result<InactiveTimeResult> Headset::getInactiveTime()
+{
+    if (supports(CAP_INACTIVE_TIME) && !canRead(CAP_INACTIVE_TIME)) {
+        return DeviceError::notSupported("Device cannot read the inactive time setting");
+    }
+    HEADSET_FEATURE_IMPL(CAP_INACTIVE_TIME, getInactiveTime);
 }
 
 Result<BluetoothWhenPoweredOnResult> Headset::setBluetoothWhenPoweredOn(bool enabled)

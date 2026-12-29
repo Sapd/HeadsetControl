@@ -710,6 +710,21 @@ hsc_result_t hsc_set_mic_mute_led_brightness(hsc_headset_t headset, uint8_t brig
     return result ? HSC_RESULT_OK : toErrorCode(result.error());
 }
 
+hsc_result_t hsc_get_mic_mute_led_brightness(hsc_headset_t headset, uint8_t* brightness)
+{
+    if (!headset || !brightness) {
+        return HSC_RESULT_INVALID_PARAM;
+    }
+
+    auto result = static_cast<HeadsetWrapper*>(headset)->headset.getMicMuteLedBrightness();
+    if (!result) {
+        return toErrorCode(result.error());
+    }
+
+    *brightness = result->brightness;
+    return HSC_RESULT_OK;
+}
+
 hsc_result_t hsc_set_noise_filter(hsc_headset_t headset, uint8_t level)
 {
     if (!headset) {
@@ -812,6 +827,21 @@ hsc_result_t hsc_set_inactive_time(hsc_headset_t headset, uint8_t minutes, hsc_i
         result_out->max_minutes = result->max_minutes;
     }
 
+    return HSC_RESULT_OK;
+}
+
+hsc_result_t hsc_get_inactive_time(hsc_headset_t headset, uint8_t* minutes)
+{
+    if (!headset || !minutes) {
+        return HSC_RESULT_INVALID_PARAM;
+    }
+
+    auto result = static_cast<HeadsetWrapper*>(headset)->headset.getInactiveTime();
+    if (!result) {
+        return toErrorCode(result.error());
+    }
+
+    *minutes = result->minutes;
     return HSC_RESULT_OK;
 }
 
