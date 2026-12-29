@@ -101,7 +101,8 @@ public:
         }
 
         // CAP_SIDETONE here also reports CAP_SIDETONE_STATUS
-        return B(CAP_SIDETONE) | B(CAP_HEADSET_VOLUME) | B(CAP_EQUALIZER_PRESET) | B(CAP_NOISE_FILTER);
+        return B(CAP_SIDETONE) | B(CAP_HEADSET_VOLUME) | B(CAP_EQUALIZER_PRESET) | B(CAP_NOISE_FILTER)
+            | B(CAP_MICROPHONE_VOLUME) | B(CAP_VOLUME_LIMITER);
     }
 
     std::optional<EqualizerInfo> getEqualizerInfo() const override
@@ -275,6 +276,15 @@ public:
         return MicVolumeResult { .volume = volume, .min_volume = 0, .max_volume = 100 };
     }
 
+    Result<MicVolumeResult> getMicVolume([[maybe_unused]] hid_device* device_handle) override
+    {
+        if (test_profile == 1) {
+            return DeviceError::hidError("Test error condition");
+        }
+
+        return MicVolumeResult { .volume = 72, .min_volume = 0, .max_volume = 128 };
+    }
+
     Result<MicMuteLedBrightnessResult> setMicMuteLedBrightness([[maybe_unused]] hid_device* device_handle, uint8_t brightness) override
     {
         return MicMuteLedBrightnessResult { .brightness = brightness, .min_brightness = 0, .max_brightness = 100 };
@@ -283,6 +293,15 @@ public:
     Result<VolumeLimiterResult> setVolumeLimiter([[maybe_unused]] hid_device* device_handle, bool enabled) override
     {
         return VolumeLimiterResult { .enabled = enabled };
+    }
+
+    Result<VolumeLimiterResult> getVolumeLimiter([[maybe_unused]] hid_device* device_handle) override
+    {
+        if (test_profile == 1) {
+            return DeviceError::hidError("Test error condition");
+        }
+
+        return VolumeLimiterResult { .enabled = true };
     }
 
     Result<BluetoothWhenPoweredOnResult> setBluetoothWhenPoweredOn([[maybe_unused]] hid_device* device_handle, bool enabled) override

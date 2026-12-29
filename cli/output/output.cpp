@@ -37,7 +37,9 @@ using namespace headsetcontrol::serializers;
 // is reported even for black.
 // 1.10: structured output gained the additive "equalizer_preset" and
 // "noise_filter" fields for devices that support reading them back.
-constexpr std::string_view API_VERSION = "1.10";
+// 1.11: structured output gained the additive "microphone_volume" and
+// "volume_limiter" fields for devices that support reading them back.
+constexpr std::string_view API_VERSION = "1.11";
 constexpr std::string_view APP_NAME    = "HeadsetControl";
 
 // ============================================================================
@@ -187,6 +189,15 @@ void processFeatureRequest(const FeatureRequest& req, DeviceData& dev, std::stri
         processSettingResult(req.result, dev, CAP_EQUALIZER_PRESET, dev.equalizer_preset);
     } else if (req.cap == CAP_NOISE_FILTER && req.type == CAPABILITYTYPE_INFO) {
         processSettingResult(req.result, dev, CAP_NOISE_FILTER, dev.noise_filter);
+    } else if (req.cap == CAP_MICROPHONE_VOLUME && req.type == CAPABILITYTYPE_INFO) {
+        processSettingResult(req.result, dev, CAP_MICROPHONE_VOLUME, dev.microphone_volume);
+    } else if (req.cap == CAP_VOLUME_LIMITER && req.type == CAPABILITYTYPE_INFO) {
+        if (req.result.status == FEATURE_SUCCESS || req.result.status == FEATURE_INFO) {
+            dev.volume_limiter = (req.result.value != 0);
+        } else if (req.result.status == FEATURE_ERROR) {
+            dev.errors.emplace_back(capability_to_string(CAP_VOLUME_LIMITER), req.result.message);
+            dev.status                                             = STATUS_PARTIAL;
+        }
     } else if (req.type == CAPABILITYTYPE_ACTION) {
         processActionResult(req, dev, device_name);
     }
@@ -404,6 +415,14 @@ void outputYaml(const OutputData& data)
                 s.write("noise_filter", *dev.noise_filter);
             }
 
+            if (dev.microphone_volume.has_value()) {
+                s.write("microphone_volume", *dev.microphone_volume);
+            }
+
+            if (dev.volume_limiter.has_value()) {
+                s.write("volume_limiter", *dev.volume_limiter);
+            }
+
             if (dev.mic_attached.has_value()) {
                 s.write("mic_attached", *dev.mic_attached);
             }
@@ -552,6 +571,14 @@ void outputEnv(const OutputData& data)
             s.write(prefix + "_NOISE_FILTER", *dev.noise_filter);
         }
 
+        if (dev.microphone_volume.has_value()) {
+            s.write(prefix + "_MICROPHONE_VOLUME", *dev.microphone_volume);
+        }
+
+        if (dev.volume_limiter.has_value()) {
+            s.write(prefix + "_VOLUME_LIMITER", *dev.volume_limiter ? 1 : 0);
+        }
+
         if (dev.mic_attached.has_value()) {
             s.write(prefix + "_MIC_ATTACHED", *dev.mic_attached ? 1 : 0);
         }
@@ -656,6 +683,16 @@ void outputStandard(const OutputData& data, bool print_capabilities)
             outputted = true;
         }
 
+        if (dev.microphone_volume.has_value()) {
+            s.println("Microphone volume: {}", *dev.microphone_volume);
+            outputted = true;
+        }
+
+        if (dev.volume_limiter.has_value()) {
+            s.println("Volume limiter: {}", *dev.volume_limiter ? "on" : "off");
+            outputted = true;
+        }
+
         if (dev.mic_attached.has_value()) {
             s.println("Mic: {}", *dev.mic_attached ? "attached" : "detached");
             outputted = true;
@@ -748,6 +785,10 @@ void outputShort(const OutputData& data, bool print_capabilities)
             s.printValue(*dev.equalizer_preset);
         } else if (dev.noise_filter.has_value()) {
             s.printValue(*dev.noise_filter);
+        } else if (dev.microphone_volume.has_value()) {
+            s.printValue(*dev.microphone_volume);
+        } else if (dev.volume_limiter.has_value()) {
+            s.printValue(*dev.volume_limiter ? 1 : 0);
         }
     }
 

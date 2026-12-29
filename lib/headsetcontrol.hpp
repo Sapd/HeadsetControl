@@ -277,6 +277,20 @@ public:
     [[nodiscard]] Result<NoiseFilterResult> getNoiseFilter();
 
     /**
+     * @brief Read the microphone volume level
+     *
+     * Only available when canRead(CAP_MICROPHONE_VOLUME) is true.
+     */
+    [[nodiscard]] Result<MicVolumeResult> getMicVolume();
+
+    /**
+     * @brief Read whether the volume limiter is enabled
+     *
+     * Only available when canRead(CAP_VOLUME_LIMITER) is true.
+     */
+    [[nodiscard]] Result<VolumeLimiterResult> getVolumeLimiter();
+
+    /**
      * @brief Get microphone mute status
      */
     [[nodiscard]] Result<MicMuteStatusResult> getMicMuteStatus();

@@ -426,6 +426,21 @@ hsc_result_t hsc_set_volume_limiter(hsc_headset_t headset, bool enabled)
     return result ? HSC_RESULT_OK : toErrorCode(result.error());
 }
 
+hsc_result_t hsc_get_volume_limiter(hsc_headset_t headset, bool* enabled)
+{
+    if (!headset || !enabled) {
+        return HSC_RESULT_INVALID_PARAM;
+    }
+
+    auto result = static_cast<HeadsetWrapper*>(headset)->headset.getVolumeLimiter();
+    if (!result) {
+        return toErrorCode(result.error());
+    }
+
+    *enabled = result->enabled;
+    return HSC_RESULT_OK;
+}
+
 hsc_result_t hsc_set_headset_volume(hsc_headset_t headset, uint8_t volume, hsc_headset_volume_t* result_out)
 {
     if (!headset) {
@@ -666,6 +681,21 @@ hsc_result_t hsc_set_mic_volume(hsc_headset_t headset, uint8_t volume)
 
     auto result = static_cast<HeadsetWrapper*>(headset)->headset.setMicVolume(volume);
     return result ? HSC_RESULT_OK : toErrorCode(result.error());
+}
+
+hsc_result_t hsc_get_mic_volume(hsc_headset_t headset, uint8_t* volume)
+{
+    if (!headset || !volume) {
+        return HSC_RESULT_INVALID_PARAM;
+    }
+
+    auto result = static_cast<HeadsetWrapper*>(headset)->headset.getMicVolume();
+    if (!result) {
+        return toErrorCode(result.error());
+    }
+
+    *volume = result->volume;
+    return HSC_RESULT_OK;
 }
 
 hsc_result_t hsc_set_mic_mute_led_brightness(hsc_headset_t headset, uint8_t brightness)

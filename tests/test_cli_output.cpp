@@ -553,7 +553,7 @@ void testCliHeadsetVolumeOutputs()
     std::string env = exec((base + "env 2>&1").c_str());
     ASSERT_CONTAINS(env, "DEVICE_0_HEADSET_VOLUME_LEVEL=77", "ENV should have normalized level");
     ASSERT_CONTAINS(env, "DEVICE_0_HEADSET_VOLUME_DEVICE_LEVEL=15", "ENV should have native level");
-    ASSERT_CONTAINS(env, "DEVICE_0_READABLE_CAPABILITIES_AMOUNT=4", "ENV should count readable capabilities");
+    ASSERT_CONTAINS(env, "DEVICE_0_READABLE_CAPABILITIES_AMOUNT=6", "ENV should count readable capabilities");
 
     std::string standard = exec(HEADSETCONTROL_EXE " --test-device -d 0xf00b:0xa00c --volume 2>&1");
     ASSERT_CONTAINS(standard, "Headset volume: 77 (device level 15)",
@@ -607,6 +607,25 @@ void testCliSettingReadBackOutputs()
     ASSERT_CONTAINS(env, "DEVICE_0_ACTIVE_EQUALIZER_PRESET=2", "ENV should have the equalizer preset");
     ASSERT_NOT_CONTAINS(env, "DEVICE_0_EQUALIZER_PRESET_ACTIVE", "the active preset must not share the preset curves' EQUALIZER_PRESET_ prefix");
     ASSERT_CONTAINS(env, "DEVICE_0_NOISE_FILTER=1", "ENV should have the noise filter level");
+
+    const std::string audio_base = HEADSETCONTROL_EXE " --test-device -d 0xf00b:0xa00c --microphone-volume --volume-limiter -o ";
+    std::string audio_json = exec((audio_base + "json 2>&1").c_str());
+    ASSERT_CONTAINS(audio_json, "\"microphone_volume\": 72", "JSON should have microphone volume");
+    ASSERT_CONTAINS(audio_json, "\"volume_limiter\":", "JSON should have volume limiter");
+    ASSERT_CONTAINS(audio_json, "\"CAP_MICROPHONE_VOLUME\"", "JSON should list microphone volume as readable");
+    ASSERT_CONTAINS(audio_json, "\"CAP_VOLUME_LIMITER\"", "JSON should list volume limiter as readable");
+
+    std::string audio_yaml = exec((audio_base + "yaml 2>&1").c_str());
+    ASSERT_CONTAINS(audio_yaml, "microphone_volume: 72", "YAML should have microphone volume");
+    ASSERT_CONTAINS(audio_yaml, "volume_limiter:", "YAML should have volume limiter");
+
+    std::string audio_env = exec((audio_base + "env 2>&1").c_str());
+    ASSERT_CONTAINS(audio_env, "DEVICE_0_MICROPHONE_VOLUME=72", "ENV should have microphone volume");
+    ASSERT_CONTAINS(audio_env, "DEVICE_0_VOLUME_LIMITER=1", "ENV should have volume limiter");
+
+    std::string audio_std = exec(HEADSETCONTROL_EXE " --test-device -d 0xf00b:0xa00c --microphone-volume --volume-limiter 2>&1");
+    ASSERT_CONTAINS(audio_std, "Microphone volume: 72", "--microphone-volume without a value should query");
+    ASSERT_CONTAINS(audio_std, "Volume limiter: on", "--volume-limiter without a value should query");
 
     std::string standard = exec(HEADSETCONTROL_EXE " --test-device -d 0xf00b:0xa00c -p --noise-filter 2>&1");
     ASSERT_CONTAINS(standard, "Equalizer preset: 2", "-p without a value should query");

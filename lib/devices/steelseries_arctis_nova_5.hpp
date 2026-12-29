@@ -50,7 +50,10 @@ public:
     // bucket mapSidetoneToDiscrete<11>() produces for that step, so a value
     // read here goes back to the same step through setSidetone(); the top
     // step reports full scale rather than its bucket's midpoint.
-    static constexpr size_t SIDETONE_OFFSET = 62;
+    static constexpr size_t MIC_VOLUME_OFFSET     = 61;
+    static constexpr size_t SIDETONE_OFFSET       = 62;
+    static constexpr size_t VOLUME_LIMITER_OFFSET = 63;
+    static constexpr uint8_t MIC_VOLUME_MAX_STEP  = 15;
     static constexpr std::array<uint8_t, 11> SIDETONE_LEVELS {
         0, 16, 27, 38, 49, 60, 71, 82, 93, 104, 128
     };
@@ -118,7 +121,7 @@ public:
     /// audio_settings struct this reads — sidetone at offset 62.
     constexpr int getReadableCapabilities() const override
     {
-        return B(CAP_SIDETONE);
+        return B(CAP_SIDETONE) | B(CAP_MICROPHONE_VOLUME) | B(CAP_VOLUME_LIMITER);
     }
 
     std::optional<EqualizerInfo> getEqualizerInfo() const override
@@ -323,6 +326,35 @@ public:
         };
     }
 
+    Result<MicVolumeResult> getMicVolume(hid_device* device_handle) override
+    {
+        auto reply = readAudioSettings(device_handle);
+        if (!reply) {
+            return reply.error();
+        }
+
+        if (reply->bytes_read < MIC_VOLUME_OFFSET + 1) {
+            return DeviceError::protocolError("SteelSeries settings response too short");
+        }
+
+        const uint8_t raw_level = reply->data[MIC_VOLUME_OFFSET];
+        if (raw_level > MIC_VOLUME_MAX_STEP) {
+            return DeviceError::protocolError("Invalid SteelSeries microphone volume value");
+        }
+
+        // Top step reports full scale (128) rather than its bucket's lower bound (120),
+        // matching getSidetone(). Every value round-trips through setMicVolume() (volume / 8).
+        const uint8_t normalized = raw_level == MIC_VOLUME_MAX_STEP
+            ? static_cast<uint8_t>(128)
+            : static_cast<uint8_t>(raw_level * 8);
+
+        return MicVolumeResult {
+            .volume     = normalized,
+            .min_volume = 0,
+            .max_volume = 128
+        };
+    }
+
     Result<MicMuteLedBrightnessResult> setMicMuteLedBrightness(hid_device* device_handle, uint8_t brightness) override
     {
         // Mapping: 0=off, 1=low, 2=medium (0x04), 3=high (0x0a)
@@ -365,6 +397,25 @@ public:
         }
 
         return VolumeLimiterResult { .enabled = enabled };
+    }
+
+    Result<VolumeLimiterResult> getVolumeLimiter(hid_device* device_handle) override
+    {
+        auto reply = readAudioSettings(device_handle);
+        if (!reply) {
+            return reply.error();
+        }
+
+        if (reply->bytes_read < VOLUME_LIMITER_OFFSET + 1) {
+            return DeviceError::protocolError("SteelSeries settings response too short");
+        }
+
+        const uint8_t raw_enabled = reply->data[VOLUME_LIMITER_OFFSET];
+        if (raw_enabled > 1) {
+            return DeviceError::protocolError("Invalid SteelSeries volume limiter value");
+        }
+
+        return VolumeLimiterResult { .enabled = raw_enabled != 0 };
     }
 
     Result<ChatmixResult> getChatmix(hid_device* device_handle) override

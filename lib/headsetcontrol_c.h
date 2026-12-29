@@ -437,6 +437,18 @@ HSC_API hsc_result_t hsc_set_sidetone(hsc_headset_t headset, uint8_t level, hsc_
 HSC_API hsc_result_t hsc_set_volume_limiter(hsc_headset_t headset, bool enabled);
 
 /**
+ * @brief Get volume limiter state
+ *
+ * Only available when HSC_CAP_VOLUME_LIMITER is set in
+ * hsc_get_readable_capabilities().
+ *
+ * @param headset Headset handle
+ * @param[out] enabled true if enabled, false if disabled
+ * @return HSC_RESULT_OK on success, negative error code on failure
+ */
+HSC_API hsc_result_t hsc_get_volume_limiter(hsc_headset_t headset, bool* enabled);
+
+/**
  * @brief Set the headset (output) volume
  *
  * Controls the volume of the headset hardware itself (the value the
@@ -590,6 +602,18 @@ HSC_API hsc_result_t hsc_get_equalizer_preset_bands(
  * @return HSC_RESULT_OK on success, negative error code on failure
  */
 HSC_API hsc_result_t hsc_set_mic_volume(hsc_headset_t headset, uint8_t volume);
+
+/**
+ * @brief Get microphone volume level
+ *
+ * Only available when HSC_CAP_MICROPHONE_VOLUME is set in
+ * hsc_get_readable_capabilities().
+ *
+ * @param headset Headset handle
+ * @param[out] volume Volume level (0-128)
+ * @return HSC_RESULT_OK on success, negative error code on failure
+ */
+HSC_API hsc_result_t hsc_get_mic_volume(hsc_headset_t headset, uint8_t* volume);
 
 /**
  * @brief Set microphone mute LED brightness
