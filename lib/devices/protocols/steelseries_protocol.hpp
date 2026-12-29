@@ -294,7 +294,23 @@ protected:
      */
     Result<AudioSettingsReply> readAudioSettings(hid_device* device_handle) const
     {
-        constexpr std::array<uint8_t, 2> request { 0x00, 0x20 };
+        return readSettingsFrame(device_handle, 0x20);
+    }
+
+    /**
+     * @brief Read the UX settings frame (0xa0)
+     *
+     * On the Nova 5 family, byte 1 holds the auto-off timer in minutes and
+     * byte 2 holds the microphone mute LED brightness (0, 1, 4, or 10).
+     */
+    Result<AudioSettingsReply> readUxSettings(hid_device* device_handle) const
+    {
+        return readSettingsFrame(device_handle, 0xa0);
+    }
+
+    Result<AudioSettingsReply> readSettingsFrame(hid_device* device_handle, uint8_t opcode) const
+    {
+        const std::array<uint8_t, 2> request { 0x00, opcode };
         if (auto result = this->sendCommand(device_handle, request); !result) {
             return result.error();
         }
@@ -311,12 +327,14 @@ protected:
                 return DeviceError::timeout("No SteelSeries settings response received");
             }
 
-            // A short 0xb0 report is still one to skip, not a bad response.
-            if (response[0] == 0xb0) {
+            // A short 0xb0 status report, or a reply for the other settings
+            // frame (0x20 / 0xa0) broadcast to every open hidraw handle, is
+            // one to skip rather than a bad response.
+            if (response[0] == 0xb0 || (response[0] != opcode && (response[0] == 0x20 || response[0] == 0xa0))) {
                 continue;
             }
 
-            if (response[0] != 0x20) {
+            if (response[0] != opcode) {
                 return DeviceError::protocolError("Unexpected SteelSeries settings response");
             }
 
