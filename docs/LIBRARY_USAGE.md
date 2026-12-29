@@ -28,7 +28,7 @@ headsetcontrol -o env
 {
   "name": "HeadsetControl",
   "version": "3.0.0",
-  "api_version": "1.12",
+  "api_version": "1.13",
   "device_count": 1,
   "devices": [
     {
@@ -889,6 +889,18 @@ if (hsc_get_readable_capabilities(headset) & (1 << HSC_CAP_MICROPHONE_VOLUME)) {
 bool volume_limiter;
 if (hsc_get_readable_capabilities(headset) & (1 << HSC_CAP_VOLUME_LIMITER)) {
     hsc_get_volume_limiter(headset, &volume_limiter);
+}
+
+// Inactive time (minutes; 0 = never)
+uint8_t inactive_time;
+if (hsc_get_readable_capabilities(headset) & (1 << HSC_CAP_INACTIVE_TIME)) {
+    hsc_get_inactive_time(headset, &inactive_time);
+}
+
+// Mic mute LED brightness (0-3)
+uint8_t mute_led;
+if (hsc_get_readable_capabilities(headset) & (1 << HSC_CAP_MICROPHONE_MUTE_LED_BRIGHTNESS)) {
+    hsc_get_mic_mute_led_brightness(headset, &mute_led);
 }
 
 // Mic noise filter (0 = off, 1 = low, 2 = high)

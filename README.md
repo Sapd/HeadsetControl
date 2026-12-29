@@ -220,7 +220,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 **Platform:** All = Linux, macOS, Windows | L/M = Linux and macOS only | L/W = Linux and Windows only | L = Linux only
 
-\* Only available on some product variants of that device. Sidetone status reading, for instance, is verified only for the SteelSeries Arctis Nova 7 Gen 2 (`1038:227e`). Sidetone on the Corsair Virtuoso XT/SE is verified only for the XT (`1b1c:0a64`, `1b1c:0a62`).
+\* Only available on some product variants of that device. Sidetone status reading, for instance, is verified only for the SteelSeries Arctis Nova 7 Gen 2 (`1038:227e`). Inactive time and microphone mute LED brightness reading are verified only for the SteelSeries Arctis Nova 5 (`1038:2232`), not the Nova 5X (`1038:2253`). Sidetone on the Corsair Virtuoso XT/SE is verified only for the XT (`1b1c:0a64`, `1b1c:0a62`).
 
 > **Note:** Some Corsair headsets may need additional configuration - see [Adding a Corsair device](docs/ADDING_A_CORSAIR_DEVICE.md). Some headsets (HS80, HS70 wired, RGB Elite, Virtuoso other than the XT) expose sidetone via ALSA mixer instead.
 
