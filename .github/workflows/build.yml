@@ -58,7 +58,7 @@ jobs:
       # Windows: Setup MSYS2
       - name: Setup MSYS2
         if: matrix.toolchain == 'mingw'
-        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
         with:
           # UCRT64, not MINGW64: MSYS2 is retiring the msvcrt-based
           # environments package by package. On 2026-10-16 hidapi lost mingw64
@@ -75,7 +75,7 @@ jobs:
       # Linux/macOS: Setup CMake and Ninja
       - name: Setup CMake and Ninja
         if: runner.os != 'Windows'
-        uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # v4.5.1
+        uses: lukka/get-cmake@bfa51c43844b33e09e8759b33b95d6b66f879944 # v4.5.2
 
       # Linux: pin GCC 13, the oldest version CMakeLists.txt accepts, so CI
       # keeps testing the documented minimum rather than whatever the runner
@@ -97,7 +97,7 @@ jobs:
       # Linux/macOS: Build with CMake Presets
       - name: Build and test (Unix)
         if: runner.os != 'Windows'
-        uses: lukka/run-cmake@5d55ea7949e25f69f0ecb516d8d572297e03a956 # v10.9
+        uses: lukka/run-cmake@76658db15ceac8e3f1de7c7f700a7d824914048a # v10.10
         with:
           configurePreset: 'default'
           configurePresetAdditionalArgs: "['${{ env.WARNINGS_AS_ERRORS }}']"
@@ -126,18 +126,18 @@ jobs:
       # Windows MSVC: same vcpkg pin and preset as the release build
       - name: Setup vcpkg (Windows MSVC)
         if: matrix.toolchain == 'msvc'
-        uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11.6
+        uses: lukka/run-vcpkg@c44e6faf1a63061f4191a7cca2814d3873963165 # v11.7
         with:
           vcpkgGitCommitId: '9e593bb18ea69cc5095e012465dcd675a822ed0d'  # 2026.07.29
           vcpkgJsonGlob: 'vcpkg.json'
 
       - name: Setup CMake and Ninja (Windows MSVC)
         if: matrix.toolchain == 'msvc'
-        uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # v4.5.1
+        uses: lukka/get-cmake@bfa51c43844b33e09e8759b33b95d6b66f879944 # v4.5.2
 
       - name: Build and test (Windows MSVC)
         if: matrix.toolchain == 'msvc'
-        uses: lukka/run-cmake@5d55ea7949e25f69f0ecb516d8d572297e03a956 # v10.9
+        uses: lukka/run-cmake@76658db15ceac8e3f1de7c7f700a7d824914048a # v10.10
         with:
           configurePreset: 'windows-msvc'
           configurePresetAdditionalArgs: "['${{ env.WARNINGS_AS_ERRORS }}']"

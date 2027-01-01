@@ -104,14 +104,14 @@ jobs:
       # =========== Windows Setup ===========
       - name: Setup vcpkg (Windows)
         if: matrix.build_type == 'msvc'
-        uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11.6
+        uses: lukka/run-vcpkg@c44e6faf1a63061f4191a7cca2814d3873963165 # v11.7
         with:
           vcpkgGitCommitId: '9e593bb18ea69cc5095e012465dcd675a822ed0d'  # 2026.07.29
           vcpkgJsonGlob: 'vcpkg.json'
 
       - name: Setup CMake and Ninja (Windows)
         if: matrix.build_type == 'msvc'
-        uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # v4.5.1
+        uses: lukka/get-cmake@bfa51c43844b33e09e8759b33b95d6b66f879944 # v4.5.2
 
       - name: Install NSIS with Large Strings (Windows)
         if: matrix.build_type == 'msvc'
@@ -147,7 +147,7 @@ jobs:
       # =========== Unix Setup ===========
       - name: Setup CMake and Ninja (Unix)
         if: matrix.build_type == 'unix'
-        uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # v4.5.1
+        uses: lukka/get-cmake@bfa51c43844b33e09e8759b33b95d6b66f879944 # v4.5.2
 
       # =========== macOS Setup ===========
       # The released macOS binary has to be self-contained. Linking Homebrew's
@@ -183,7 +183,7 @@ jobs:
       # =========== Build ===========
       - name: Build and test (Windows)
         if: matrix.build_type == 'msvc'
-        uses: lukka/run-cmake@5d55ea7949e25f69f0ecb516d8d572297e03a956 # v10.9
+        uses: lukka/run-cmake@76658db15ceac8e3f1de7c7f700a7d824914048a # v10.10
         with:
           configurePreset: 'windows-msvc'
           buildPreset: 'windows-msvc'
@@ -191,7 +191,7 @@ jobs:
 
       - name: Build and test (Linux)
         if: matrix.os_name == 'linux'
-        uses: lukka/run-cmake@5d55ea7949e25f69f0ecb516d8d572297e03a956 # v10.9
+        uses: lukka/run-cmake@76658db15ceac8e3f1de7c7f700a7d824914048a # v10.10
         with:
           configurePreset: 'default'
           buildPreset: 'default'
