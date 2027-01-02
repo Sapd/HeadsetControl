@@ -77,7 +77,11 @@ Append `--HEAD` for the latest development version. A portable binary is also av
 
 ### Windows
 
-Download the installer or the portable `.exe` from the [Releases](https://github.com/Sapd/HeadsetControl/releases) page.
+**WinGet**
+```powershell
+winget install Sapd.HeadsetControl
+```
+Alternatively, download the installer or the portable `.exe` from the [Releases](https://github.com/Sapd/HeadsetControl/releases) page.
 
 ### Build from source
 

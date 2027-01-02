@@ -59,6 +59,8 @@ jobs:
         with:
           identifier: Sapd.HeadsetControl
           version: ${{ inputs.tag }}
+          # Defaults to github.ref_name, which is the branch on a manual run.
+          release-tag: ${{ inputs.tag }}
           # The portable binary only: this must not pick up the NSIS -setup.exe
           # or the detached .asc signatures that sit next to it.
           installers-regex: 'headsetcontrol-windows-x86_64\.exe$'
